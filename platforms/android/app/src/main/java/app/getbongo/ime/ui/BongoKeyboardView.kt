@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
@@ -24,6 +25,11 @@ import android.widget.TextView
 import app.getbongo.ime.engine.FixedLayoutEngine
 import app.getbongo.ime.model.ThemePalette
 import app.getbongo.ime.model.UserPreferences
+
+/** Key wrapper overriding [performClick] so TalkBack / Switch Access clicks succeed cleanly. */
+private class KeyFrameLayout(context: Context) : FrameLayout(context) {
+    override fun performClick(): Boolean = super.performClick()
+}
 
 /**
  * Modern Bengali & English soft keyboard view for Bongo Android IME,
@@ -45,13 +51,23 @@ class BongoKeyboardView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
     private val userPrefs = UserPreferences(context)
-    private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val repeatHandler = Handler(Looper.getMainLooper())
     private val popupDismissHandler = Handler(Looper.getMainLooper())
     private val spaceDismissHandler = Handler(Looper.getMainLooper())
     private val keyActionHandler = Handler(Looper.getMainLooper())
     private var activeLongPressRunnable: Runnable? = null
+
+    private fun resolveVibrator(): Vibrator? = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    } catch (_: Exception) {
+        null
+    }
 
     var isShifted = false
         private set
@@ -66,6 +82,10 @@ class BongoKeyboardView @JvmOverloads constructor(
         private set
     var isSymbolsShifted = false
         private set
+    var isNumpadMode = false
+        private set
+    var isPhoneNumpad = false
+        private set
     var isDevMode = false
         private set
     var isIncognitoActive = false
@@ -74,6 +94,8 @@ class BongoKeyboardView @JvmOverloads constructor(
     var actionLabel: String = "Go"
         private set
     var isUriInput: Boolean = false
+        private set
+    var isEmailInput: Boolean = false
         private set
     var isAutoNumberRow: Boolean = false
         private set
@@ -107,9 +129,7 @@ class BongoKeyboardView @JvmOverloads constructor(
     private val popupWindow = PopupWindow(popupTextView, dp(52), dp(62)).apply {
         isClippingEnabled = false
         isTouchable = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            elevation = dp(8).toFloat()
-        }
+        elevation = dp(8).toFloat()
     }
     private val popupDismissRunnable = Runnable {
         try {
@@ -129,9 +149,7 @@ class BongoKeyboardView @JvmOverloads constructor(
     private val spacePopupWindow = PopupWindow(spacePopupTextView, dp(116), dp(44)).apply {
         isClippingEnabled = false
         isTouchable = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            elevation = dp(8).toFloat()
-        }
+        elevation = dp(8).toFloat()
     }
     private val spaceDismissRunnable = Runnable {
         try {
@@ -141,12 +159,32 @@ class BongoKeyboardView @JvmOverloads constructor(
         } catch (_: Exception) {}
     }
 
+    // Quick long-press choice bar (e.g., '.', '@', fractions/currency)
+    private val quickChoicesContainer = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(6), dp(4), dp(6), dp(4))
+    }
+    private val quickChoicesPopup = PopupWindow(
+        quickChoicesContainer,
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply {
+        isClippingEnabled = false
+        isOutsideTouchable = true
+        isTouchable = true
+        elevation = dp(10).toFloat()
+    }
+
     sealed class KeyAction {
         data class CharacterKey(val ch: Char) : KeyAction()
         data class StringKey(val text: String) : KeyAction()
         object Shift : KeyAction()
         object Backspace : KeyAction()
         object DeleteWord : KeyAction()
+        data class SwipeDeletePreview(val wordCount: Int) : KeyAction()
+        data class SwipeDeleteCommit(val wordCount: Int) : KeyAction()
+        object SwipeDeleteCancel : KeyAction()
         object Space : KeyAction()
         object Return : KeyAction()
         data class SwitchInputMode(val forward: Boolean) : KeyAction()
@@ -158,6 +196,7 @@ class BongoKeyboardView @JvmOverloads constructor(
         object OpenSettings : KeyAction()
         object OpenThemes : KeyAction()
         object ToggleVoice : KeyAction()
+        object ToggleFloating : KeyAction()
         object CursorLeft : KeyAction()
         object CursorRight : KeyAction()
         object Esc : KeyAction()
@@ -173,6 +212,21 @@ class BongoKeyboardView @JvmOverloads constructor(
         val ROW3_HINTS = mapOf('z' to '"', 'b' to '\'', 'n' to ':', 'm' to '/')
         val SYM2_HINTS = mapOf('৳' to '$', '*' to '★', '-' to '_', '(' to '<', ')' to '>', '/' to '\\')
         val SYM3_HINTS = mapOf(':' to 'ঁ')
+        val QUICK_PUNCT_CHOICES = listOf("?", "!", ",", ";", ":", "'", "\"", "-", "/", "…")
+        val QUICK_EMAIL_CHOICES = listOf("@gmail.com", "@yahoo.com", "@outlook.com", ".com", ".net", ".org", ".edu.bd")
+        val EXTENDED_LONG_PRESS_CHOICES = mapOf(
+            "1" to listOf("1", "½", "⅓", "¼", "⅛", "¹"),
+            "2" to listOf("2", "⅔", "²"),
+            "3" to listOf("3", "¾", "⅜", "³"),
+            "4" to listOf("4", "⁴"),
+            "0" to listOf("0", "°", "∅", "⁰"),
+            "৳" to listOf("৳", "$", "€", "£", "¥", "₹", "¢"),
+            "$" to listOf("$", "৳", "€", "£", "¥", "₹", "¢"),
+            "=" to listOf("=", "≠", "≈", "≤", "≥"),
+            "+" to listOf("+", "±", "×", "÷"),
+            "-" to listOf("-", "–", "—", "_"),
+            "*" to listOf("*", "★", "•", "×")
+        )
     }
 
     init {
@@ -217,13 +271,16 @@ class BongoKeyboardView @JvmOverloads constructor(
         return when (activeLayout) {
             FixedLayoutEngine.LAYOUT_NATIONAL -> "National"
             FixedLayoutEngine.LAYOUT_BORNO -> "Borno"
+            FixedLayoutEngine.LAYOUT_PROBHAT -> "Probhat"
             else -> "Bongo"
         }
     }
 
     private fun getKeyCapLabel(key: String): String {
         if (key.length == 1 && key[0] in 'a'..'z' && isBangla &&
-            (activeLayout == FixedLayoutEngine.LAYOUT_NATIONAL || activeLayout == FixedLayoutEngine.LAYOUT_BORNO)
+            (activeLayout == FixedLayoutEngine.LAYOUT_NATIONAL ||
+                activeLayout == FixedLayoutEngine.LAYOUT_BORNO ||
+                activeLayout == FixedLayoutEngine.LAYOUT_PROBHAT)
         ) {
             FixedLayoutEngine.getDisplayLabel(key[0], activeLayout, isShifted)?.let { return it }
         }
@@ -353,14 +410,33 @@ class BongoKeyboardView @JvmOverloads constructor(
         }
     }
 
-    fun setActionInfo(label: String, isUri: Boolean) {
-        val changed = actionLabel != label || isUriInput != isUri
+    fun setNumpadMode(enabled: Boolean, phoneMode: Boolean = false) {
+        if (isNumpadMode != enabled || isPhoneNumpad != phoneMode) {
+            isNumpadMode = enabled
+            isPhoneNumpad = phoneMode
+            if (enabled) {
+                isSymbols = false
+                isSymbolsShifted = false
+                isDevMode = false
+                isOptionsVisible = false
+            }
+            buildKeyboard()
+        }
+    }
+
+    fun setActionInfo(label: String, isUri: Boolean, isEmail: Boolean = false) {
+        val changed = actionLabel != label || isUriInput != isUri || isEmailInput != isEmail
         if (changed) {
             actionLabel = label
             isUriInput = isUri
-            if (!isSymbols && !isOptionsVisible && actionKeyView != null) {
+            isEmailInput = isEmail
+            if (!isSymbols && !isNumpadMode && !isOptionsVisible && actionKeyView != null) {
                 actionKeyView?.text = if (label == "Search") "🔍" else label
-                commaKeyView?.text = if (isUri) "/" else ","
+                commaKeyView?.text = when {
+                    isUri -> "/"
+                    isEmail -> "@"
+                    else -> ","
+                }
             } else {
                 buildKeyboard()
             }
@@ -371,17 +447,12 @@ class BongoKeyboardView @JvmOverloads constructor(
         if (userPrefs.hapticFeedback) {
             try {
                 val dur = userPrefs.vibrationDurationMs.coerceIn(5, 100).toLong()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val amp = when {
-                        dur <= 15L -> 100
-                        dur <= 30L -> VibrationEffect.DEFAULT_AMPLITUDE
-                        else -> 255
-                    }
-                    vibrator?.vibrate(VibrationEffect.createOneShot(dur, amp))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator?.vibrate(dur)
+                val amp = when {
+                    dur <= 15L -> 100
+                    dur <= 30L -> VibrationEffect.DEFAULT_AMPLITUDE
+                    else -> 255
                 }
+                resolveVibrator()?.vibrate(VibrationEffect.createOneShot(dur, amp))
             } catch (_: Exception) {}
         }
     }
@@ -458,6 +529,67 @@ class BongoKeyboardView @JvmOverloads constructor(
         try {
             spaceDismissHandler.removeCallbacks(spaceDismissRunnable)
             spaceDismissHandler.postDelayed(spaceDismissRunnable, 60L)
+        } catch (_: Exception) {}
+    }
+
+    private fun showQuickChoicesPopup(anchor: View, choices: List<String>) {
+        if (choices.isEmpty() || !anchor.isAttachedToWindow || anchor.windowToken == null) return
+        try {
+            quickChoicesContainer.removeAllViews()
+            quickChoicesContainer.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(palette.keyNormalColor)
+                setStroke(dp(1), palette.stripPrimaryBorder)
+            }
+            for (choice in choices) {
+                val pill = TextView(context).apply {
+                    text = choice
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (choice.length > 2) 13f else 17f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(palette.keyTextColor)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(7).toFloat()
+                        setColor(palette.stripSecondaryBg)
+                    }
+                    val lp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(dp(2), 0, dp(2), 0) }
+                    layoutParams = lp
+                    setOnClickListener {
+                        performHaptic()
+                        playKeySound()
+                        if (choice.length == 1) {
+                            onKeyClickListener?.invoke(KeyAction.CharacterKey(choice[0]))
+                        } else {
+                            onKeyClickListener?.invoke(KeyAction.StringKey(choice))
+                        }
+                        try {
+                            if (quickChoicesPopup.isShowing) quickChoicesPopup.dismiss()
+                        } catch (_: Exception) {}
+                    }
+                }
+                quickChoicesContainer.addView(pill)
+            }
+            quickChoicesContainer.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val loc = IntArray(2)
+            anchor.getLocationInWindow(loc)
+            val popupW = quickChoicesContainer.measuredWidth
+            val popupH = quickChoicesContainer.measuredHeight
+            val screenW = resources.displayMetrics.widthPixels
+            val rawX = loc[0] + (anchor.width - popupW) / 2
+            val popupX = rawX.coerceIn(dp(6), (screenW - popupW - dp(6)).coerceAtLeast(dp(6)))
+            val popupY = loc[1] - popupH - dp(6)
+            if (quickChoicesPopup.isShowing) {
+                quickChoicesPopup.update(popupX, popupY, popupW, popupH)
+            } else {
+                quickChoicesPopup.showAtLocation(anchor, Gravity.NO_GRAVITY, popupX, popupY)
+            }
         } catch (_: Exception) {}
     }
 
@@ -576,6 +708,17 @@ class BongoKeyboardView @JvmOverloads constructor(
             userPrefs.keyboardHeightDp = next
         })
 
+        row2.addView(createOptionCircle("⊡", if (userPrefs.floatingMode) "Dock" else "Float") {
+            isOptionsVisible = false
+            onKeyClickListener?.invoke(KeyAction.ToggleFloating)
+        })
+
+        row2.addView(createOptionCircle("↔", if (userPrefs.splitKeyboard) "Unsplit" else "Split") {
+            userPrefs.splitKeyboard = !userPrefs.splitKeyboard
+            isOptionsVisible = false
+            buildKeyboard()
+        })
+
         root.addView(row2)
 
         val closeBtn = TextView(context).apply {
@@ -636,6 +779,11 @@ class BongoKeyboardView @JvmOverloads constructor(
             return
         }
 
+        if (isNumpadMode) {
+            buildNumpadKeyboard()
+            return
+        }
+
         if (isDevMode) {
             buildDevKeyboard()
             return
@@ -650,6 +798,25 @@ class BongoKeyboardView @JvmOverloads constructor(
         } else {
             buildLetterKeyboard()
         }
+    }
+
+    private fun buildNumpadKeyboard() {
+        val useBn = !isPhoneNumpad && userPrefs.bengaliDigits && isBangla
+        val d1 = if (useBn) "১" else "1"
+        val d2 = if (useBn) "২" else "2"
+        val d3 = if (useBn) "৩" else "3"
+        val d4 = if (useBn) "৪" else "4"
+        val d5 = if (useBn) "৫" else "5"
+        val d6 = if (useBn) "৬" else "6"
+        val d7 = if (useBn) "৭" else "7"
+        val d8 = if (useBn) "৮" else "8"
+        val d9 = if (useBn) "৯" else "9"
+        val d0 = if (useBn) "০" else "0"
+
+        addRow(listOf("+", d1, d2, d3, "BACKSPACE"), hasSideSpacers = false, isNumberRow = false)
+        addRow(listOf("-", d4, d5, d6, if (isPhoneNumpad) "(" else "SPACE"), hasSideSpacers = false, isNumberRow = false)
+        addRow(listOf("*", d7, d8, d9, if (isPhoneNumpad) ")" else "#"), hasSideSpacers = false, isNumberRow = false)
+        addRow(listOf("ABC", if (isPhoneNumpad) "*" else ",", d0, ".", "ACTION"), hasSideSpacers = false, isNumberRow = false)
     }
 
     private fun buildDevKeyboard() {
@@ -689,8 +856,13 @@ class BongoKeyboardView @JvmOverloads constructor(
         val r3 = listOf("SHIFT", "z", "x", "c", "v", "b", "n", "m", "BACKSPACE")
         addRow(r3, hasSideSpacers = false, isNumberRow = false)
 
-        // Row 4: ?123, Emoji, comma (or / in URL), space, period/dari, action
-        val r4 = listOf("?123", "EMOJI", if (isUriInput) "/" else ",", "SPACE", if (isBangla) "।" else ".", "ACTION")
+        // Row 4: ?123, Emoji, contextual comma/slash/at, space, period/dari, action
+        val commaOrContextKey = when {
+            isUriInput -> "/"
+            isEmailInput -> "@"
+            else -> ","
+        }
+        val r4 = listOf("?123", "EMOJI", commaOrContextKey, "SPACE", if (isBangla) "।" else ".", "ACTION")
         addRow(r4, hasSideSpacers = false, isNumberRow = false)
     }
 
@@ -711,8 +883,8 @@ class BongoKeyboardView @JvmOverloads constructor(
         val r3 = listOf("=\\<", "!", "\"", "'", ":", ";", "/", "?", "BACKSPACE")
         addRow(r3, hasSideSpacers = false, isNumberRow = false)
 
-        // Row 4: ABC, comma, space, period/dari, action
-        val r4 = listOf("ABC", ",", "SPACE", if (isBangla) "।" else ".", "ACTION")
+        // Row 4: ABC, 1234 numpad, comma, space, period/dari, action
+        val r4 = listOf("ABC", "NUMPAD", ",", "SPACE", if (isBangla) "।" else ".", "ACTION")
         addRow(r4, hasSideSpacers = false, isNumberRow = false)
     }
 
@@ -729,8 +901,8 @@ class BongoKeyboardView @JvmOverloads constructor(
         val r3 = listOf("?123", "↕", "®", "©", "™", "\\", "<", ">", "BACKSPACE")
         addRow(r3, hasSideSpacers = false, isNumberRow = false)
 
-        // Row 4: ABC, comma, space, period/dari, action
-        val r4 = listOf("ABC", ",", "SPACE", if (isBangla) "।" else ".", "ACTION")
+        // Row 4: ABC, 1234 numpad, comma, space, period/dari, action
+        val r4 = listOf("ABC", "NUMPAD", ",", "SPACE", if (isBangla) "।" else ".", "ACTION")
         addRow(r4, hasSideSpacers = false, isNumberRow = false)
     }
 
@@ -749,7 +921,16 @@ class BongoKeyboardView @JvmOverloads constructor(
             rowLayout.addView(leftSpacer)
         }
 
-        for (key in keys) {
+        val isSplitActive = userPrefs.splitKeyboard && !isNumpadMode && (isTablet || isLandscape) && keys.size >= 7
+        val splitIndex = if (isSplitActive) (keys.size + 1) / 2 else -1
+
+        keys.forEachIndexed { idx, key ->
+            if (isSplitActive && idx == splitIndex) {
+                val centerGap = View(context).apply {
+                    layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1.4f)
+                }
+                rowLayout.addView(centerGap)
+            }
             val keyView = createKeyView(key, isNumberRow)
             rowLayout.addView(keyView)
         }
@@ -764,14 +945,24 @@ class BongoKeyboardView @JvmOverloads constructor(
         addView(rowLayout)
     }
 
-    private fun getKeyWeight(key: String): Float = when (key) {
-        "SPACE" -> if (isSymbols) 5.2f else 4.3f
-        "RETURN", "ACTION" -> 1.35f
-        "SHIFT", "BACKSPACE" -> 1.35f
-        "?123", "ABC", "=\\<" -> 1.35f
-        "EMOJI", ",", "/", ".", "।", "TAB", "↕" -> 1.0f
-        "ESC", "CTRL" -> 1.0f
-        else -> 1.0f
+    private fun getKeyWeight(key: String): Float {
+        if (isNumpadMode) {
+            return when (key) {
+                "SPACE" -> 1.15f
+                "BACKSPACE", "ACTION", "RETURN", "ABC" -> 1.15f
+                "+", "-", "*", "#", ",", "." -> 1.0f
+                else -> 1.45f
+            }
+        }
+        return when (key) {
+            "SPACE" -> if (isSymbols) 4.2f else 4.3f
+            "RETURN", "ACTION" -> 1.35f
+            "SHIFT", "BACKSPACE" -> 1.35f
+            "?123", "ABC", "=\\<", "NUMPAD" -> 1.25f
+            "EMOJI", ",", "/", "@", ".", "।", "TAB", "↕" -> 1.0f
+            "ESC", "CTRL" -> 1.0f
+            else -> 1.0f
+        }
     }
 
     private fun getHintForKey(key: String, isNumberRow: Boolean): Char? {
@@ -805,7 +996,7 @@ class BongoKeyboardView @JvmOverloads constructor(
             setMargins(dp(2), dp(3), dp(2), dp(3))
         }
 
-        val container = FrameLayout(context).apply {
+        val container = KeyFrameLayout(context).apply {
             layoutParams = lp
             background = createKeyBackground(key)
             isClickable = true
@@ -829,6 +1020,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                 "SPACE"               -> "Space, ${getInputModeLabel()} layout"
                 "EMOJI"               -> "Emoji picker"
                 "?123"                -> "Switch to numbers and symbols"
+                "NUMPAD"              -> "Switch to number pad"
                 "ABC"                 -> "Switch to letters"
                 "=\\<"                -> "Switch to more symbols"
                 "TAB"                 -> "Tab"
@@ -847,16 +1039,17 @@ class BongoKeyboardView @JvmOverloads constructor(
                 "Search" -> "🔍"
                 else -> actionLabel
             }
-            "SPACE" -> getInputModeLabel()
+            "SPACE" -> if (isNumpadMode) "␣" else getInputModeLabel()
             "EMOJI" -> "☺"
             "?123" -> "?123"
+            "NUMPAD" -> "123"
             "ABC" -> "ABC"
             "=\\<" -> "=\\<"
             "TAB" -> "⇥"
             "↕" -> "↕"
             "ESC" -> "Esc"
             "CTRL" -> "Ctrl"
-            else -> if (isSymbols || isDevMode || isNumberRow) {
+            else -> if (isSymbols || isDevMode || isNumpadMode || isNumberRow) {
                 if (isShifted) key.uppercase() else key
             } else {
                 getKeyCapLabel(key)
@@ -866,19 +1059,19 @@ class BongoKeyboardView @JvmOverloads constructor(
         val tv = TextView(context).apply {
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, getKeyTextSize(key, isNumberRow))
-            typeface = if (key in listOf("?123", "ABC", "=\\<", "RETURN", "ACTION") || (!isSpecialKey(key) && key != "SPACE")) {
+            typeface = if (key in listOf("?123", "ABC", "NUMPAD", "=\\<", "RETURN", "ACTION") || (!isSpecialKey(key) && key != "SPACE")) {
                 Typeface.DEFAULT_BOLD
             } else {
                 Typeface.DEFAULT
             }
             setTextColor(getKeyTextColor(key))
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-            text = if (key == "SPACE") "◀   $displayLabel   ▶" else displayLabel
+            text = if (key == "SPACE" && !isNumpadMode) "◀   $displayLabel   ▶" else displayLabel
         }
         container.addView(tv)
 
         // Cache view references for instant zero-allocation updates
-        if (!isNumberRow && !isSymbols && !isDevMode) {
+        if (!isNumberRow && !isSymbols && !isDevMode && !isNumpadMode) {
             if (key.length == 1 && key[0] in 'a'..'z') {
                 letterKeyViews[key] = tv
             }
@@ -886,7 +1079,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                 "SHIFT" -> shiftKeyView = tv
                 "SPACE" -> spaceKeyView = tv
                 ".", "।" -> periodKeyView = tv
-                ",", "/" -> commaKeyView = tv
+                ",", "/", "@" -> commaKeyView = tv
                 "ACTION", "RETURN" -> actionKeyView = tv
             }
         } else if (isDevMode) {
@@ -917,8 +1110,12 @@ class BongoKeyboardView @JvmOverloads constructor(
             container.addView(hintTv)
         }
 
-        // Subscript '...' on keys with long-press menus (,, ., ।, ACTION)
-        if (key in listOf(",", ".", "।", "ACTION", "RETURN") || (isUriInput && key == "/")) {
+        // Subscript '...' on keys with long-press menus (,, ., ।, @, ACTION, or extended symbols)
+        val hasPopupChoices = key in listOf(",", ".", "।", "ACTION", "RETURN") ||
+            (isUriInput && key == "/") ||
+            (isEmailInput && key == "@") ||
+            EXTENDED_LONG_PRESS_CHOICES.containsKey(key)
+        if (hasPopupChoices) {
             val dotsTv = TextView(context).apply {
                 text = "..."
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
@@ -937,14 +1134,14 @@ class BongoKeyboardView @JvmOverloads constructor(
         // Setup interaction based on key type
         when (key) {
             "BACKSPACE" -> setupBackspaceGestures(container)
-            "SPACE" -> setupSpacebarInteractions(container, tv)
-            else -> setupNormalKeyTouch(container, key, displayLabel, hintChar, isNumberRow)
+            "SPACE" -> setupSpacebarInteractions(container)
+            else -> setupNormalKeyTouch(container, key, hintChar, isNumberRow)
         }
 
         return container
     }
 
-    private fun setupSpacebarInteractions(view: View, labelTv: TextView) {
+    private fun setupSpacebarInteractions(view: View) {
         var startX = 0f
         var lastScrubX = 0f
         var hasMovedAction = false
@@ -971,14 +1168,17 @@ class BongoKeyboardView @JvmOverloads constructor(
                         v.isPressed = true
                         performHaptic()
                         playKeySound()
-                        showSpacePopup(v, getInputModeLabel())
+                        if (!isNumpadMode) {
+                            showSpacePopup(v, getInputModeLabel())
+                        }
                         activeLongPressRunnable?.let { keyActionHandler.removeCallbacks(it) }
                         activeLongPressRunnable = longPressRunnable
-                        keyActionHandler.postDelayed(longPressRunnable, 450L)
+                        keyActionHandler.postDelayed(longPressRunnable, (userPrefs.longPressDelayMs + 70).toLong())
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dxTotal = event.x - startX
+                        if (isNumpadMode) return@setOnTouchListener true
                         if (userPrefs.cursorScrubbing) {
                             val scrubDelta = event.x - lastScrubX
                             if (Math.abs(scrubDelta) >= scrubStepPx) {
@@ -1010,6 +1210,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                         v.isPressed = false
                         hideSpacePopup()
                         if (!hasMovedAction && !isLongPressed) {
+                            v.performClick()
                             onKeyClickListener?.invoke(KeyAction.Space)
                         }
                         hasMovedAction = false
@@ -1035,7 +1236,6 @@ class BongoKeyboardView @JvmOverloads constructor(
     private fun setupNormalKeyTouch(
         container: View,
         key: String,
-        displayLabel: String,
         hintChar: Char?,
         isNumberRow: Boolean
     ) {
@@ -1051,6 +1251,18 @@ class BongoKeyboardView @JvmOverloads constructor(
                 performHaptic()
                 playKeySound()
                 when {
+                    key == "@" && isEmailInput -> {
+                        showQuickChoicesPopup(container, QUICK_EMAIL_CHOICES)
+                    }
+                    (key == "." || key == "।") && isEmailInput -> {
+                        showQuickChoicesPopup(container, QUICK_EMAIL_CHOICES)
+                    }
+                    (key == "." || key == "।") && userPrefs.quickPunctuationPopup -> {
+                        showQuickChoicesPopup(container, QUICK_PUNCT_CHOICES)
+                    }
+                    EXTENDED_LONG_PRESS_CHOICES.containsKey(key) -> {
+                        showQuickChoicesPopup(container, EXTENDED_LONG_PRESS_CHOICES[key]!!)
+                    }
                     hintChar != null -> {
                         onKeyClickListener?.invoke(KeyAction.CharacterKey(hintChar))
                         if (isShifted && !isCapsLocked) {
@@ -1079,7 +1291,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                     performHaptic()
                     playKeySound()
                     if (isLetterOrNum) {
-                        val currentLabel = if (isSymbols || isDevMode || isNumberRow) {
+                        val currentLabel = if (isSymbols || isDevMode || isNumpadMode || isNumberRow) {
                             if (isShifted) key.uppercase() else key
                         } else {
                             getKeyCapLabel(key)
@@ -1088,7 +1300,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                     }
                     activeLongPressRunnable?.let { keyActionHandler.removeCallbacks(it) }
                     activeLongPressRunnable = longPressRunnable
-                    keyActionHandler.postDelayed(longPressRunnable, 380L)
+                    keyActionHandler.postDelayed(longPressRunnable, userPrefs.longPressDelayMs.toLong())
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -1108,6 +1320,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                     v.isPressed = false
                     hideKeyPopup(v)
                     if (isInsideKey && !hasLongPressed) {
+                        v.performClick()
                         handleKeyClick(key)
                     }
                     isInsideKey = false
@@ -1130,7 +1343,7 @@ class BongoKeyboardView @JvmOverloads constructor(
     private fun setupBackspaceGestures(view: View) {
         var startX = 0f
         var isSwipingWord = false
-        var wordsDeletedCount = 0
+        var previewWordCount = 0
         var isRepeating = false
         var repeatCount = 0
 
@@ -1153,7 +1366,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                     v.isPressed = true
                     startX = event.x
                     isSwipingWord = false
-                    wordsDeletedCount = 0
+                    previewWordCount = 0
                     isRepeating = true
                     repeatCount = 0
                     performHaptic()
@@ -1164,29 +1377,47 @@ class BongoKeyboardView @JvmOverloads constructor(
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.x - startX
-                    if (userPrefs.swipeDeleteWords && dx < -dp(28)) {
+                    if (userPrefs.swipeDeleteWords && (dx < -dp(24) || isSwipingWord)) {
                         if (!isSwipingWord) {
                             isSwipingWord = true
                             isRepeating = false
                             repeatHandler.removeCallbacks(repeatRunnable)
                         }
-                        val wordsToTrigger = ((-dx - dp(28)) / dp(32)).toInt() + 1
-                        if (wordsToTrigger > wordsDeletedCount) {
-                            val diff = wordsToTrigger - wordsDeletedCount
-                            for (i in 0 until diff) {
-                                performHaptic()
-                                playKeySound()
-                                onKeyClickListener?.invoke(KeyAction.DeleteWord)
-                            }
-                            wordsDeletedCount = wordsToTrigger
+                        val nextCount = if (dx >= -dp(16)) 0 else ((-dx - dp(24)) / dp(28)).toInt() + 1
+                        if (nextCount != previewWordCount) {
+                            previewWordCount = nextCount
+                            performHaptic()
+                            onKeyClickListener?.invoke(KeyAction.SwipeDeletePreview(previewWordCount))
                         }
                     }
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
                     v.isPressed = false
                     isRepeating = false
                     repeatHandler.removeCallbacks(repeatRunnable)
+                    if (isSwipingWord) {
+                        if (previewWordCount > 0) {
+                            onKeyClickListener?.invoke(KeyAction.SwipeDeleteCommit(previewWordCount))
+                        } else {
+                            onKeyClickListener?.invoke(KeyAction.SwipeDeleteCancel)
+                        }
+                        isSwipingWord = false
+                        previewWordCount = 0
+                    } else {
+                        v.performClick()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    isRepeating = false
+                    repeatHandler.removeCallbacks(repeatRunnable)
+                    if (isSwipingWord) {
+                        onKeyClickListener?.invoke(KeyAction.SwipeDeleteCancel)
+                        isSwipingWord = false
+                        previewWordCount = 0
+                    }
                     true
                 }
                 else -> false
@@ -1199,7 +1430,7 @@ class BongoKeyboardView @JvmOverloads constructor(
             isNumberRow -> 17f
             key == "SPACE" -> 14.5f
             key in listOf("SHIFT", "BACKSPACE") -> 18f
-            key in listOf("?123", "ABC", "=\\<") -> 13.5f
+            key in listOf("?123", "ABC", "NUMPAD", "=\\<") -> 13.5f
             key in listOf("RETURN", "ACTION") -> 14f
             key in listOf("EMOJI", "TAB", "↕") -> 17f
             key in listOf("ESC", "CTRL") -> 12f
@@ -1220,14 +1451,14 @@ class BongoKeyboardView @JvmOverloads constructor(
             else -> palette.keyTextColor
         }
         "SPACE" -> Color.parseColor("#a8a9af")
-        "?123", "ABC", "=\\<", "ACTION", "RETURN" -> Color.WHITE
+        "?123", "ABC", "NUMPAD", "=\\<", "ACTION", "RETURN" -> Color.WHITE
         else -> palette.keyTextColor
     }
 
     private fun isSpecialKey(key: String): Boolean =
         key in listOf(
             "SHIFT", "BACKSPACE", "RETURN", "ACTION",
-            "?123", "ABC", "=\\<", "EMOJI",
+            "?123", "ABC", "NUMPAD", "=\\<", "EMOJI",
             "TAB", "↕", "ESC", "CTRL"
         )
 
@@ -1281,9 +1512,19 @@ class BongoKeyboardView @JvmOverloads constructor(
                     onKeyClickListener?.invoke(KeyAction.ToggleSymbols)
                 }
             }
+            "NUMPAD" -> {
+                isNumpadMode = true
+                isPhoneNumpad = false
+                isSymbols = false
+                isSymbolsShifted = false
+                isDevMode = false
+                buildKeyboard()
+            }
             "ABC" -> {
                 isSymbols = false
                 isSymbolsShifted = false
+                isNumpadMode = false
+                isPhoneNumpad = false
                 isDevMode = false
                 buildKeyboard()
                 onKeyClickListener?.invoke(KeyAction.ToggleSymbols)
@@ -1293,7 +1534,7 @@ class BongoKeyboardView @JvmOverloads constructor(
                     onKeyClickListener?.invoke(KeyAction.StringKey(key))
                 } else {
                     val ch = when (key) {
-                        "." -> if (isBangla) '।' else '.'
+                        "." -> if (isBangla && !isNumpadMode) '।' else '.'
                         "।" -> '।'
                         "," -> ','
                         "/" -> '/'
@@ -1318,6 +1559,9 @@ class BongoKeyboardView @JvmOverloads constructor(
         }
         if (spacePopupWindow.isShowing) {
             spacePopupWindow.dismiss()
+        }
+        if (quickChoicesPopup.isShowing) {
+            quickChoicesPopup.dismiss()
         }
         repeatHandler.removeCallbacksAndMessages(null)
         super.onDetachedFromWindow()

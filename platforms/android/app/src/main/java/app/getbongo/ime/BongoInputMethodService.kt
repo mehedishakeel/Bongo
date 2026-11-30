@@ -20,14 +20,23 @@ import android.speech.SpeechRecognizer
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
+import android.widget.inline.InlinePresentationSpec
+import android.util.Size
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.getbongo.ime.ui.VoicePermissionActivity
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -35,6 +44,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 import app.getbongo.ime.engine.BongoEngine
+import app.getbongo.ime.engine.EnglishLexicon
 import app.getbongo.ime.model.ClipboardEntry
 import app.getbongo.ime.model.ClipboardStoreLogic
 import app.getbongo.ime.model.ThemePalette
@@ -44,6 +54,8 @@ import app.getbongo.ime.ui.CandidateStripView
 import app.getbongo.ime.ui.ClipboardKeyboardView
 import app.getbongo.ime.ui.EmojiKeyboardView
 import app.getbongo.ime.ui.SettingsActivity
+import app.getbongo.ime.ui.TextEditorKeyboardView
+import app.getbongo.ime.model.ClipboardEntityExtractor
 import app.getbongo.ime.util.MathEvaluator
 
 /**
@@ -60,13 +72,16 @@ class BongoInputMethodService : InputMethodService() {
     private var keyboardView: BongoKeyboardView? = null
     private var emojiKeyboardView: EmojiKeyboardView? = null
     private var clipboardKeyboardView: ClipboardKeyboardView? = null
+    private var textEditorKeyboardView: TextEditorKeyboardView? = null
     private var candidateStripView: CandidateStripView? = null
     private var keyboardFrame: FrameLayout? = null
     private var keyboardContainer: LinearLayout? = null
     private var leftOneHandedBar: LinearLayout? = null
     private var rightOneHandedBar: LinearLayout? = null
     private var dividerView: View? = null
-    private var rootView: LinearLayout? = null
+    private var rootView: FrameLayout? = null
+    private var floatingCard: LinearLayout? = null
+    private var floatingHandleBar: LinearLayout? = null
 
     private var isBanglaMode = true
     private var isCtrlActive = false
@@ -74,8 +89,19 @@ class BongoInputMethodService : InputMethodService() {
     private var isEmojiSearchMode = false
     private var isClipboardSearchMode = false
     private var isMathCandidateActive = false
+    private var isTextSelecting = false
     private val stripSearchRaw = StringBuilder()
-    private var lastDeletedText: String? = null
+
+    private data class UndoEntry(val text: String, val isDelete: Boolean)
+    private val undoStack = ArrayDeque<UndoEntry>()
+    private val redoStack = ArrayDeque<UndoEntry>()
+    private var englishActivePrefixLen = 0
+    private var reEditBeforeLen = 0
+    private var reEditAfterLen = 0
+    private var suppressNextSelectionReEdit = false
+    private val recentPhoneticMap = object : LinkedHashMap<String, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 40
+    }
     private var lastSpaceTime = 0L
 
     private val clipboardEntries = mutableListOf<ClipboardEntry>()
@@ -97,6 +123,10 @@ class BongoInputMethodService : InputMethodService() {
         bongoEngine.customShortcuts = userDictionary.getShortcuts()
         bongoEngine.learnedSelections = userPrefs.getLearnedSelections()
         bongoEngine.setLayout(userPrefs.keyboardLayout)
+        Thread { bongoEngine.warmUp() }.apply {
+            isDaemon = true
+            start()
+        }
         userPrefs.registerListener(prefChangeListener)
 
         // Load persistent structured clipboard history (auto-pruning expired sensitive entries)
@@ -154,19 +184,35 @@ class BongoInputMethodService : InputMethodService() {
                     clipboardEntries.addAll(updated)
                     userPrefs.saveClipboardEntries(clipboardEntries)
                     clipboardKeyboardView?.setEntries(clipboardEntries)
+
+                    val entities = ClipboardEntityExtractor.extract(text)
+                    if (entities.isNotEmpty() && !bongoEngine.hasSession() &&
+                        !isEmojiSearchMode && !isClipboardSearchMode
+                    ) {
+                        candidateStripView?.showEntityChips(entities) { entity ->
+                            currentInputConnection?.commitText(entity.value, 1)
+                        }
+                    }
                 }
             }
         } catch (_: Exception) {}
     }
 
     override fun onCreateInputView(): View {
-        val palette = ThemePalette.getPalette(userPrefs.theme)
+        val palette = ThemePalette.getPalette(userPrefs.theme, this)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(palette.surfaceColor)
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(if (userPrefs.floatingMode) Color.TRANSPARENT else palette.surfaceColor)
         }
         rootView = root
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        floatingCard = card
+
+        val handleBar = createFloatingHandleBar(palette)
+        floatingHandleBar = handleBar
 
         candidateStripView = CandidateStripView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -299,21 +345,177 @@ class BongoInputMethodService : InputMethodService() {
         frame.addView(emojiKeyboardView)
         frame.addView(clipboardKeyboardView)
 
+        textEditorKeyboardView = TextEditorKeyboardView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.GONE
+            applyTheme(palette)
+            onCommand = { cmd ->
+                handleTextEditorCommand(cmd)
+            }
+        }
+        frame.addView(textEditorKeyboardView)
+
         containerLayout.addView(leftBar)
         containerLayout.addView(frame)
         containerLayout.addView(rightBar)
         applyOneHandedMode()
 
-        root.addView(candidateStripView)
-        root.addView(divider)
-        root.addView(containerLayout)
+        card.addView(handleBar)
+        card.addView(candidateStripView)
+        card.addView(divider)
+        card.addView(containerLayout)
+        root.addView(card)
+        applyFloatingMode(palette)
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            if (v.paddingBottom != navBars.bottom) {
+                v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, navBars.bottom)
+            }
+            insets
+        }
 
         return root
+    }
+
+    private fun createFloatingHandleBar(palette: ThemePalette): LinearLayout {
+        var dragStartRawX = 0f
+        var dragStartRawY = 0f
+        var origX = 0
+        var origY = 0
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28))
+            setPadding(dp(12), dp(2), dp(8), dp(2))
+            setBackgroundColor(palette.keySpecialColor)
+
+            val dragGrip = TextView(context).apply {
+                text = "⠿  Floating · Drag"
+                textSize = 11.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.stripSecondaryText)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val dockBtn = TextView(context).apply {
+                text = "⤢ Dock"
+                textSize = 11.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.stripPrimaryBorder)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    userPrefs.floatingMode = false
+                    applyFloatingMode(ThemePalette.getPalette(userPrefs.theme, this@BongoInputMethodService))
+                }
+            }
+
+            addView(dragGrip)
+            addView(dockBtn)
+
+            setOnTouchListener { v, event ->
+                val card = floatingCard ?: return@setOnTouchListener false
+                val lp = card.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        dragStartRawX = event.rawX
+                        dragStartRawY = event.rawY
+                        origX = lp.leftMargin
+                        origY = lp.bottomMargin
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val screenW = resources.displayMetrics.widthPixels
+                        val maxX = (screenW - card.width - dp(6)).coerceAtLeast(dp(6))
+                        val dx = (event.rawX - dragStartRawX).toInt()
+                        val dy = (event.rawY - dragStartRawY).toInt()
+                        lp.leftMargin = (origX + dx).coerceIn(dp(6), maxX)
+                        lp.bottomMargin = (origY - dy).coerceIn(dp(8), dp(260))
+                        card.layoutParams = lp
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (event.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                        userPrefs.floatingOffsetX = lp.leftMargin
+                        userPrefs.floatingOffsetY = lp.bottomMargin
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    private fun applyFloatingMode(palette: ThemePalette) {
+        val root = rootView ?: return
+        val card = floatingCard ?: return
+        val handle = floatingHandleBar
+        if (userPrefs.floatingMode) {
+            root.setBackgroundColor(Color.TRANSPARENT)
+            val screenW = resources.displayMetrics.widthPixels
+            val cardW = dp(316).coerceAtMost((screenW * 0.90f).toInt())
+            val maxX = (screenW - cardW - dp(6)).coerceAtLeast(dp(6))
+            val lp = FrameLayout.LayoutParams(cardW, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.BOTTOM or Gravity.START
+                leftMargin = userPrefs.floatingOffsetX.coerceIn(dp(6), maxX)
+                bottomMargin = userPrefs.floatingOffsetY.coerceIn(dp(8), dp(260))
+            }
+            card.layoutParams = lp
+            card.elevation = dp(12).toFloat()
+            card.clipToOutline = true
+            card.background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(palette.surfaceColor)
+                setStroke(dp(1), palette.stripPrimaryBorder)
+            }
+            handle?.visibility = View.VISIBLE
+            handle?.setBackgroundColor(palette.keySpecialColor)
+        } else {
+            root.setBackgroundColor(palette.surfaceColor)
+            card.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+            card.elevation = 0f
+            card.clipToOutline = false
+            card.background = null
+            handle?.visibility = View.GONE
+        }
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val root = rootView ?: return
+        if (!root.isAttachedToWindow || root.height <= 0) return
+        val windowHeight = window?.window?.decorView?.height ?: return
+        if (windowHeight > 0) {
+            val card = floatingCard
+            if (userPrefs.floatingMode && card != null && card.width > 0 && card.height > 0) {
+                val loc = IntArray(2)
+                card.getLocationInWindow(loc)
+                outInsets.contentTopInsets = windowHeight
+                outInsets.visibleTopInsets = windowHeight
+                outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+                outInsets.touchableRegion.set(loc[0], loc[1], loc[0] + card.width, loc[1] + card.height)
+            } else {
+                val top = (windowHeight - root.height).coerceAtLeast(0)
+                outInsets.contentTopInsets = top
+                outInsets.visibleTopInsets = top
+                outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+            }
+        }
     }
 
     private fun showKeyboard() {
         emojiKeyboardView?.visibility = View.GONE
         clipboardKeyboardView?.visibility = View.GONE
+        textEditorKeyboardView?.visibility = View.GONE
         keyboardView?.visibility = View.VISIBLE
         candidateStripView?.visibility = View.VISIBLE
     }
@@ -323,6 +525,7 @@ class BongoInputMethodService : InputMethodService() {
         commitOngoingComposition()
         keyboardView?.visibility = View.GONE
         clipboardKeyboardView?.visibility = View.GONE
+        textEditorKeyboardView?.visibility = View.GONE
         candidateStripView?.visibility = View.GONE
         emojiKeyboardView?.visibility = View.VISIBLE
     }
@@ -334,8 +537,20 @@ class BongoInputMethodService : InputMethodService() {
         clipboardKeyboardView?.setEntries(clipboardEntries)
         keyboardView?.visibility = View.GONE
         emojiKeyboardView?.visibility = View.GONE
+        textEditorKeyboardView?.visibility = View.GONE
         candidateStripView?.visibility = View.GONE
         clipboardKeyboardView?.visibility = View.VISIBLE
+    }
+
+    private fun showTextEditorKeyboard() {
+        exitSearchModes(restoreShortcuts = false)
+        commitOngoingComposition()
+        syncUndoRedoUi()
+        keyboardView?.visibility = View.GONE
+        emojiKeyboardView?.visibility = View.GONE
+        clipboardKeyboardView?.visibility = View.GONE
+        candidateStripView?.visibility = View.GONE
+        textEditorKeyboardView?.visibility = View.VISIBLE
     }
 
     private fun startEmojiSearch() {
@@ -411,8 +626,13 @@ class BongoInputMethodService : InputMethodService() {
         super.onStartInputView(info, restarting)
         exitSearchModes(restoreShortcuts = false)
         isMathCandidateActive = false
-        lastDeletedText = null
-        candidateStripView?.setCanUndo(false)
+        isTextSelecting = false
+        englishActivePrefixLen = 0
+        reEditBeforeLen = 0
+        reEditAfterLen = 0
+        undoStack.clear()
+        redoStack.clear()
+        syncUndoRedoUi()
         showKeyboard()
         resetComposition()
         bongoEngine.customShortcuts = userDictionary.getShortcuts()
@@ -422,14 +642,14 @@ class BongoInputMethodService : InputMethodService() {
         keyboardView?.setIncognitoActive(incog)
 
         // Sync theme and height changes from settings
-        val palette = ThemePalette.getPalette(userPrefs.theme)
-        rootView?.setBackgroundColor(palette.surfaceColor)
+        val palette = ThemePalette.getPalette(userPrefs.theme, this)
+        applyFloatingMode(palette)
         dividerView?.setBackgroundColor(palette.dividerColor)
         candidateStripView?.applyTheme(palette)
         keyboardView?.applyTheme(palette)
         emojiKeyboardView?.applyTheme(palette)
         clipboardKeyboardView?.applyTheme(palette)
-        clipboardKeyboardView?.applyTheme(palette)
+        textEditorKeyboardView?.applyTheme(palette)
 
         val inputType = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
@@ -450,15 +670,21 @@ class BongoInputMethodService : InputMethodService() {
                 else -> if (isMultiLine) "⏎" else "Go"
             }
         }
-        val isUri = (inputType and EditorInfo.TYPE_MASK_VARIATION) == EditorInfo.TYPE_TEXT_VARIATION_URI
-        keyboardView?.setActionInfo(actionLabel, isUri)
+        val variation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        val isUri = variation == EditorInfo.TYPE_TEXT_VARIATION_URI
+        val isEmail = variation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            variation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
 
         val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
         val isPassword = isPasswordField(info)
-        val isNumberClass = inputClass == EditorInfo.TYPE_CLASS_NUMBER || inputClass == EditorInfo.TYPE_CLASS_PHONE
+        val isPhone = inputClass == EditorInfo.TYPE_CLASS_PHONE
+        val isNumberClass = inputClass == EditorInfo.TYPE_CLASS_NUMBER ||
+            isPhone ||
+            inputClass == EditorInfo.TYPE_CLASS_DATETIME
 
-        // Auto-show number row in password or numeric fields for easy digit entry
-        keyboardView?.setAutoNumberRow(isPassword || isNumberClass)
+        keyboardView?.setActionInfo(actionLabel, isUri, isEmail)
+        keyboardView?.setAutoNumberRow(isPassword)
+        keyboardView?.setNumpadMode(isNumberClass, isPhone)
 
         // Update container height after auto-number-row & tablet/orientation evaluation
         updateKeyboardContainerHeight()
@@ -521,7 +747,8 @@ class BongoInputMethodService : InputMethodService() {
     }
 
     private fun getTargetKeyboardHeight(): Int {
-        val showNumRow = userPrefs.showNumberRow || (keyboardView?.isAutoNumberRow == true) || isTablet()
+        val showNumRow = (keyboardView?.isNumpadMode != true) &&
+            (userPrefs.showNumberRow || (keyboardView?.isAutoNumberRow == true) || isTablet())
         if (isLandscape()) {
             val base = if (isTablet()) 210 else 164
             return if (showNumRow) base + 30 else base
@@ -542,13 +769,13 @@ class BongoInputMethodService : InputMethodService() {
     private var isVoiceListening = false
 
     private fun cycleTheme() {
-        val themes = listOf("midnight", "light", "oled", "emerald", "crimson", "nord")
+        val themes = listOf("auto", "dynamic", "midnight", "light", "oled", "emerald", "crimson", "nord")
         val currentIdx = themes.indexOf(userPrefs.theme.lowercase())
         val nextIdx = if (currentIdx == -1) 0 else (currentIdx + 1) % themes.size
         val chosenTheme = themes[nextIdx]
         userPrefs.theme = chosenTheme
-        val palette = ThemePalette.getPalette(chosenTheme)
-        rootView?.setBackgroundColor(palette.surfaceColor)
+        val palette = ThemePalette.getPalette(chosenTheme, this)
+        applyFloatingMode(palette)
         dividerView?.setBackgroundColor(palette.dividerColor)
         leftOneHandedBar?.setBackgroundColor(palette.surfaceColor)
         rightOneHandedBar?.setBackgroundColor(palette.surfaceColor)
@@ -556,10 +783,11 @@ class BongoInputMethodService : InputMethodService() {
         candidateStripView?.applyTheme(palette)
         emojiKeyboardView?.applyTheme(palette)
         clipboardKeyboardView?.applyTheme(palette)
+        textEditorKeyboardView?.applyTheme(palette)
     }
 
     private fun createOneHandedSideBar(isLeft: Boolean): LinearLayout {
-        val palette = ThemePalette.getPalette(userPrefs.theme)
+        val palette = ThemePalette.getPalette(userPrefs.theme, this)
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -625,7 +853,13 @@ class BongoInputMethodService : InputMethodService() {
 
         when (action) {
             is CandidateStripView.ShortcutAction.Undo -> {
-                performUndoDelete()
+                performUndo()
+            }
+            is CandidateStripView.ShortcutAction.Redo -> {
+                performRedo()
+            }
+            is CandidateStripView.ShortcutAction.TextEditor -> {
+                showTextEditorKeyboard()
             }
             is CandidateStripView.ShortcutAction.Emoji -> {
                 showEmojiKeyboard()
@@ -688,12 +922,157 @@ class BongoInputMethodService : InputMethodService() {
         showClipboardKeyboard()
     }
 
-    private fun performUndoDelete() {
-        val text = lastDeletedText ?: return
+    private fun pushUndo(text: String, isDelete: Boolean) {
+        if (text.isEmpty()) return
+        undoStack.addLast(UndoEntry(text, isDelete))
+        while (undoStack.size > 25) undoStack.removeFirst()
+        redoStack.clear()
+        syncUndoRedoUi()
+    }
+
+    private fun syncUndoRedoUi() {
+        val u = undoStack.isNotEmpty()
+        val r = redoStack.isNotEmpty()
+        candidateStripView?.setUndoRedoState(u, r)
+        textEditorKeyboardView?.setState(isTextSelecting, u, r)
+    }
+
+    private fun performUndo() {
+        val entry = undoStack.removeLastOrNull() ?: return
         val ic = currentInputConnection ?: return
-        ic.commitText(text, 1)
-        lastDeletedText = null
-        candidateStripView?.setCanUndo(false)
+        if (entry.isDelete) {
+            ic.commitText(entry.text, 1)
+            redoStack.addLast(entry)
+        } else {
+            val before = ic.getTextBeforeCursor(entry.text.length, 0)?.toString().orEmpty()
+            if (before == entry.text) {
+                ic.deleteSurroundingText(entry.text.length, 0)
+                redoStack.addLast(entry)
+            }
+        }
+        syncUndoRedoUi()
+    }
+
+    private fun performRedo() {
+        val entry = redoStack.removeLastOrNull() ?: return
+        val ic = currentInputConnection ?: return
+        if (entry.isDelete) {
+            val before = ic.getTextBeforeCursor(entry.text.length, 0)?.toString().orEmpty()
+            if (before == entry.text) {
+                ic.deleteSurroundingText(entry.text.length, 0)
+                undoStack.addLast(entry)
+            }
+        } else {
+            ic.commitText(entry.text, 1)
+            undoStack.addLast(entry)
+        }
+        syncUndoRedoUi()
+    }
+
+    private fun sendNavigationKey(keyCode: Int, withShift: Boolean) {
+        val ic = currentInputConnection ?: return
+        val now = SystemClock.uptimeMillis()
+        val meta = if (withShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now + 5, KeyEvent.ACTION_UP, keyCode, 0, meta))
+    }
+
+    private fun handleTextEditorCommand(cmd: TextEditorKeyboardView.EditorCommand) {
+        val ic = currentInputConnection ?: return
+        when (cmd) {
+            TextEditorKeyboardView.EditorCommand.BACK_TO_KEYBOARD -> {
+                isTextSelecting = false
+                syncUndoRedoUi()
+                showKeyboard()
+            }
+            TextEditorKeyboardView.EditorCommand.LEFT -> sendNavigationKey(KeyEvent.KEYCODE_DPAD_LEFT, isTextSelecting)
+            TextEditorKeyboardView.EditorCommand.RIGHT -> sendNavigationKey(KeyEvent.KEYCODE_DPAD_RIGHT, isTextSelecting)
+            TextEditorKeyboardView.EditorCommand.UP -> sendNavigationKey(KeyEvent.KEYCODE_DPAD_UP, isTextSelecting)
+            TextEditorKeyboardView.EditorCommand.DOWN -> sendNavigationKey(KeyEvent.KEYCODE_DPAD_DOWN, isTextSelecting)
+            TextEditorKeyboardView.EditorCommand.HOME -> sendNavigationKey(KeyEvent.KEYCODE_MOVE_HOME, isTextSelecting)
+            TextEditorKeyboardView.EditorCommand.END -> sendNavigationKey(KeyEvent.KEYCODE_MOVE_END, isTextSelecting)
+            TextEditorKeyboardView.EditorCommand.SELECT_TOGGLE -> {
+                isTextSelecting = !isTextSelecting
+                syncUndoRedoUi()
+            }
+            TextEditorKeyboardView.EditorCommand.SELECT_ALL -> {
+                ic.performContextMenuAction(android.R.id.selectAll)
+            }
+            TextEditorKeyboardView.EditorCommand.CUT -> {
+                val sel = ic.getSelectedText(0)?.toString().orEmpty()
+                if (sel.isNotEmpty()) pushUndo(sel, isDelete = true)
+                ic.performContextMenuAction(android.R.id.cut)
+                isTextSelecting = false
+                syncUndoRedoUi()
+            }
+            TextEditorKeyboardView.EditorCommand.COPY -> {
+                ic.performContextMenuAction(android.R.id.copy)
+            }
+            TextEditorKeyboardView.EditorCommand.PASTE -> {
+                ic.performContextMenuAction(android.R.id.paste)
+                isTextSelecting = false
+                syncUndoRedoUi()
+            }
+            TextEditorKeyboardView.EditorCommand.BACKSPACE -> {
+                val sel = ic.getSelectedText(0)?.toString().orEmpty()
+                if (sel.isNotEmpty()) pushUndo(sel, isDelete = true)
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            }
+            TextEditorKeyboardView.EditorCommand.UNDO -> performUndo()
+            TextEditorKeyboardView.EditorCommand.REDO -> performRedo()
+        }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val style = Bundle().apply {
+            putStringArrayList(
+                "androidx.autofill.inline.ui.version:key",
+                arrayListOf("androidx.autofill.inline.ui.version:v1")
+            )
+        }
+        val spec = InlinePresentationSpec.Builder(
+            Size(dp(48), dp(34)),
+            Size(dp(260), dp(40))
+        ).setStyle(style).build()
+        return InlineSuggestionsRequest.Builder(listOf(spec))
+            .setMaxSuggestionCount(4)
+            .build()
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val suggestions = response.inlineSuggestions
+        if (suggestions.isEmpty()) {
+            if (!bongoEngine.hasSession() && !isEmojiSearchMode && !isClipboardSearchMode) {
+                candidateStripView?.showShortcuts()
+            }
+            return true
+        }
+        val inflated = mutableListOf<View>()
+        var remaining = suggestions.size
+        val mainExec = ContextCompat.getMainExecutor(this)
+        for (item in suggestions) {
+            val max = item.info.inlinePresentationSpec.maxSize
+            val size = Size(
+                max.width.coerceAtMost(dp(260)),
+                max.height.coerceAtMost(dp(40))
+            )
+            try {
+                item.inflate(this, size, mainExec) { view ->
+                    if (view != null) inflated.add(view)
+                    remaining--
+                    if (remaining <= 0 && inflated.isNotEmpty() && !bongoEngine.hasSession()) {
+                        candidateStripView?.showInlineSuggestions(inflated)
+                    }
+                }
+            } catch (_: Exception) {
+                remaining--
+            }
+        }
+        return true
     }
 
     private fun handleVoiceInputAction() {
@@ -848,9 +1227,16 @@ class BongoInputMethodService : InputMethodService() {
                         'c' -> ic.performContextMenuAction(android.R.id.copy)
                         'v' -> ic.performContextMenuAction(android.R.id.paste)
                         'x' -> ic.performContextMenuAction(android.R.id.cut)
+                        'y' -> {
+                            if (redoStack.isNotEmpty()) {
+                                performRedo()
+                            } else {
+                                ic.performContextMenuAction(android.R.id.redo)
+                            }
+                        }
                         'z' -> {
-                            if (lastDeletedText != null) {
-                                performUndoDelete()
+                            if (undoStack.isNotEmpty()) {
+                                performUndo()
                             } else {
                                 ic.performContextMenuAction(android.R.id.undo)
                             }
@@ -905,10 +1291,17 @@ class BongoInputMethodService : InputMethodService() {
 
                 isMathCandidateActive = false
 
-                if (ch == '/' || (!bongoEngine.isFixedLayout() && ch == '\\') || ch == ',' || ch == '।' || (!isBanglaMode && ch == '.')) {
+                if (ch == '/' || (!bongoEngine.isFixedLayout() && ch == '\\') || ch == ',' || ch == '।' || ((!isBanglaMode || keyboardView?.isNumpadMode == true) && ch == '.')) {
+                    commitOngoingComposition()
+                    val appendSpace = shouldAutoSpaceAfterPunct(ch, ic)
+                    ic.commitText(if (appendSpace) "$ch " else ch.toString(), 1)
+                    updateAutoCapitalization()
+                    return
+                }
+
+                if (keyboardView?.isNumpadMode == true) {
                     commitOngoingComposition()
                     ic.commitText(ch.toString(), 1)
-                    updateAutoCapitalization()
                     return
                 }
 
@@ -923,7 +1316,16 @@ class BongoInputMethodService : InputMethodService() {
                     }
                 } else {
                     commitOngoingComposition()
-                    ic.commitText(ch.toString(), 1)
+                    reEditBeforeLen = 0
+                    reEditAfterLen = 0
+                    val appendSpace = shouldAutoSpaceAfterPunct(ch, ic)
+                    ic.commitText(if (appendSpace) "$ch " else ch.toString(), 1)
+                    if (!isBanglaMode && !appendSpace && (ch in 'a'..'z' || ch in 'A'..'Z' || ch == '\'')) {
+                        refreshEnglishPrefixCandidates(ic)
+                    } else {
+                        englishActivePrefixLen = 0
+                        candidateStripView?.clear()
+                    }
                     updateAutoCapitalization()
                 }
             }
@@ -966,8 +1368,16 @@ class BongoInputMethodService : InputMethodService() {
                         candidateStripView?.clear()
                     }
                 } else {
-                    candidateStripView?.clear()
+                    val beforeDel = if (!isBanglaMode) ic.getTextBeforeCursor(33, 0)?.toString().orEmpty() else ""
+                    reEditBeforeLen = 0
+                    reEditAfterLen = 0
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                    if (!isBanglaMode && beforeDel.length > 1) {
+                        refreshEnglishPrefixCandidatesFrom(beforeDel.dropLast(1))
+                    } else {
+                        englishActivePrefixLen = 0
+                        candidateStripView?.clear()
+                    }
                     updateAutoCapitalization()
                 }
             }
@@ -981,16 +1391,40 @@ class BongoInputMethodService : InputMethodService() {
                         val trimmed = before.trimEnd()
                         val lastWordIndex = trimmed.lastIndexOfAny(charArrayOf(' ', '\n', '\t', '।', '.', ',', '!', '?', ';', ':'))
                         val charsToDelete = (if (lastWordIndex == -1) before.length else (before.length - (lastWordIndex + 1))).coerceAtLeast(1)
-                        lastDeletedText = before.takeLast(charsToDelete)
+                        val deleted = before.takeLast(charsToDelete)
                         ic.deleteSurroundingText(charsToDelete, 0)
                         candidateStripView?.clear()
-                        candidateStripView?.setCanUndo(true)
+                        pushUndo(deleted, isDelete = true)
                     } else {
                         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
                         candidateStripView?.clear()
                     }
                     updateAutoCapitalization()
                 }
+            }
+            is BongoKeyboardView.KeyAction.SwipeDeletePreview -> {
+                isMathCandidateActive = false
+                if (bongoEngine.hasSession()) {
+                    resetComposition()
+                }
+                val before = ic.getTextBeforeCursor(200, 0)?.toString().orEmpty()
+                val chars = countMultiWordChars(before, action.wordCount)
+                val preview = if (chars > 0) before.takeLast(chars) else ""
+                candidateStripView?.showSwipeDeletePreview(if (chars > 0) action.wordCount else 0, preview)
+            }
+            is BongoKeyboardView.KeyAction.SwipeDeleteCommit -> {
+                val before = ic.getTextBeforeCursor(200, 0)?.toString().orEmpty()
+                val chars = countMultiWordChars(before, action.wordCount)
+                if (chars > 0) {
+                    val deleted = before.takeLast(chars)
+                    ic.deleteSurroundingText(chars, 0)
+                    pushUndo(deleted, isDelete = true)
+                }
+                candidateStripView?.showShortcuts()
+                updateAutoCapitalization()
+            }
+            is BongoKeyboardView.KeyAction.SwipeDeleteCancel -> {
+                candidateStripView?.showShortcuts()
             }
             is BongoKeyboardView.KeyAction.Space -> {
                 isMathCandidateActive = false
@@ -1001,15 +1435,21 @@ class BongoInputMethodService : InputMethodService() {
                     return
                 }
                 if (isBanglaMode && bongoEngine.hasSession()) {
+                    val typedBuffer = bongoEngine.buffer
                     val committed = bongoEngine.commitCandidate(0)
                     val finalText = if (userPrefs.bengaliDigits) committed.tobengaliDigits() else committed
                     ic.commitText("$finalText ", 1)
+                    pushUndo("$finalText ", isDelete = false)
                     if (!isIncognito()) {
+                        if (typedBuffer.isNotEmpty()) recentPhoneticMap[finalText] = typedBuffer
                         userPrefs.recordTypedWord(isBangla = true)
                     }
                     showNextWordPredictions(finalText)
                     lastSpaceTime = SystemClock.uptimeMillis()
                 } else {
+                    englishActivePrefixLen = 0
+                    reEditBeforeLen = 0
+                    reEditAfterLen = 0
                     val beforeSpace = ic.getTextBeforeCursor(24, 0)?.toString()
                     val now = SystemClock.uptimeMillis()
                     // Double-tap Space for Dari (।) / Period (.)
@@ -1018,14 +1458,20 @@ class BongoInputMethodService : InputMethodService() {
                         val period = if (isBanglaMode) "। " else ". "
                         ic.commitText(period, 1)
                         lastSpaceTime = 0L
+                        candidateStripView?.clear()
                     } else {
+                        val lastToken = beforeSpace?.takeLastWhile { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }.orEmpty()
                         if (!isBanglaMode && !beforeSpace.isNullOrEmpty() && beforeSpace.last().isLetter() && !isIncognito()) {
                             userPrefs.recordTypedWord(isBangla = false)
                         }
                         ic.commitText(" ", 1)
                         lastSpaceTime = now
+                        if (!isBanglaMode && lastToken.isNotEmpty()) {
+                            showNextWordPredictions(lastToken)
+                        } else {
+                            candidateStripView?.clear()
+                        }
                     }
-                    candidateStripView?.clear()
                 }
                 updateAutoCapitalization()
             }
@@ -1147,6 +1593,10 @@ class BongoInputMethodService : InputMethodService() {
             is BongoKeyboardView.KeyAction.ToggleVoice -> {
                 handleVoiceInputAction()
             }
+            is BongoKeyboardView.KeyAction.ToggleFloating -> {
+                userPrefs.floatingMode = !userPrefs.floatingMode
+                applyFloatingMode(ThemePalette.getPalette(userPrefs.theme, this))
+            }
             is BongoKeyboardView.KeyAction.ToggleIncognito -> {
                 isManualIncognito = !isManualIncognito
                 val active = isIncognito()
@@ -1160,12 +1610,47 @@ class BongoInputMethodService : InputMethodService() {
         }
     }
 
+    private fun refreshEnglishPrefixCandidates(ic: android.view.inputmethod.InputConnection) {
+        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        refreshEnglishPrefixCandidatesFrom(before)
+    }
+
+    private fun refreshEnglishPrefixCandidatesFrom(before: String) {
+        val kv = keyboardView
+        if (isBanglaMode || kv?.isUriInput == true || kv?.isEmailInput == true ||
+            kv?.isNumpadMode == true || isPasswordField(currentInputEditorInfo)
+        ) {
+            englishActivePrefixLen = 0
+            return
+        }
+        val token = before.takeLastWhile { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }
+        if (token.isNotEmpty()) {
+            englishActivePrefixLen = token.length
+            val suggestions = EnglishLexicon.getSuggestions(token, userPrefs.candidateCount)
+            candidateStripView?.setCandidates(suggestions)
+        } else {
+            englishActivePrefixLen = 0
+            candidateStripView?.clear()
+        }
+    }
+
     private fun handleCandidateSelection(index: Int, candidate: String) {
         val ic = currentInputConnection ?: return
         if (isMathCandidateActive) {
             isMathCandidateActive = false
             ic.commitText("$candidate ", 1)
             candidateStripView?.clear()
+            updateAutoCapitalization()
+            return
+        }
+        if (reEditBeforeLen > 0 || reEditAfterLen > 0) {
+            suppressNextSelectionReEdit = true
+            val finalText = if (isBanglaMode && userPrefs.bengaliDigits) candidate.tobengaliDigits() else candidate
+            ic.deleteSurroundingText(reEditBeforeLen, reEditAfterLen)
+            ic.commitText(finalText, 1)
+            reEditBeforeLen = 0
+            reEditAfterLen = 0
+            showNextWordPredictions(finalText)
             updateAutoCapitalization()
             return
         }
@@ -1178,14 +1663,26 @@ class BongoInputMethodService : InputMethodService() {
             }
             val finalText = if (userPrefs.bengaliDigits) committed.tobengaliDigits() else committed
             ic.commitText("$finalText ", 1)
+            pushUndo("$finalText ", isDelete = false)
             if (!isIncognito()) {
+                if (typedBuffer.isNotEmpty()) recentPhoneticMap[finalText] = typedBuffer
                 userPrefs.recordTypedWord(isBangla = true)
             }
             showNextWordPredictions(finalText)
+        } else if (!isBanglaMode && englishActivePrefixLen > 0) {
+            ic.deleteSurroundingText(englishActivePrefixLen, 0)
+            ic.commitText("$candidate ", 1)
+            pushUndo("$candidate ", isDelete = false)
+            englishActivePrefixLen = 0
+            if (!isIncognito()) {
+                userPrefs.recordTypedWord(isBangla = false)
+            }
+            showNextWordPredictions(candidate)
         } else {
             // Next-word prediction tapped
             val finalCandidate = if (userPrefs.bengaliDigits) candidate.tobengaliDigits() else candidate
             ic.commitText("$finalCandidate ", 1)
+            pushUndo("$finalCandidate ", isDelete = false)
             if (!isIncognito()) {
                 userPrefs.recordTypedWord(isBangla = isBanglaMode)
             }
@@ -1201,11 +1698,11 @@ class BongoInputMethodService : InputMethodService() {
     }
 
     private fun showNextWordPredictions(word: String) {
-        if (!isBanglaMode) {
-            candidateStripView?.clear()
-            return
-        }
-        val predictions = bongoEngine.predictNextWords(word).take(userPrefs.candidateCount)
+        val predictions = if (isBanglaMode) {
+            bongoEngine.predictNextWords(word)
+        } else {
+            EnglishLexicon.predictNextWords(word)
+        }.take(userPrefs.candidateCount)
         if (predictions.isNotEmpty()) {
             candidateStripView?.setCandidates(predictions)
         } else {
@@ -1216,19 +1713,29 @@ class BongoInputMethodService : InputMethodService() {
     private fun commitOngoingComposition() {
         val ic = currentInputConnection ?: return
         if (bongoEngine.hasSession()) {
+            val typedBuffer = bongoEngine.buffer
             val committed = bongoEngine.commitCandidate(0)
             val finalText = if (userPrefs.bengaliDigits) committed.tobengaliDigits() else committed
             ic.commitText(finalText, 1)
+            if (typedBuffer.isNotEmpty() && !isIncognito()) {
+                recentPhoneticMap[finalText] = typedBuffer
+            }
             candidateStripView?.clear()
         }
     }
 
     private fun cycleInputMode(forward: Boolean) {
-        val currentIdx = if (!isBanglaMode) 3 else userPrefs.keyboardLayout.coerceIn(0, 2)
-        val nextIdx = if (forward) (currentIdx + 1) % 4 else (currentIdx + 3) % 4
+        val includeProbhat = userPrefs.enableProbhatLayout ||
+            userPrefs.keyboardLayout == app.getbongo.ime.engine.FixedLayoutEngine.LAYOUT_PROBHAT
+        // Sequence: Phonetic(0), National(1), Borno(2), [Probhat(3)], English(-1)
+        val modes = if (includeProbhat) listOf(0, 1, 2, 3, -1) else listOf(0, 1, 2, -1)
+        val currentToken = if (!isBanglaMode) -1 else userPrefs.keyboardLayout.coerceIn(0, 3)
+        val currentIdx = modes.indexOf(currentToken).let { if (it == -1) 0 else it }
+        val nextIdx = if (forward) (currentIdx + 1) % modes.size else (currentIdx + modes.size - 1) % modes.size
+        val nextToken = modes[nextIdx]
 
-        val nextBangla = nextIdx != 3
-        val nextLayout = if (nextBangla) nextIdx else userPrefs.keyboardLayout.coerceIn(0, 2)
+        val nextBangla = nextToken != -1
+        val nextLayout = if (nextBangla) nextToken else userPrefs.keyboardLayout.coerceIn(0, 3)
 
         if (isEmojiSearchMode || isClipboardSearchMode) {
             isBanglaMode = nextBangla
@@ -1259,6 +1766,47 @@ class BongoInputMethodService : InputMethodService() {
         if (bongoEngine.hasSession() && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
             if (candidatesStart == -1 && candidatesEnd == -1) {
                 bongoEngine.resetSession()
+                candidateStripView?.clear()
+            }
+        } else if (!bongoEngine.hasSession() && !isEmojiSearchMode && !isClipboardSearchMode &&
+            newSelStart == newSelEnd && candidatesStart == -1 && candidatesEnd == -1 &&
+            !isPasswordField(currentInputEditorInfo) &&
+            keyboardView?.isNumpadMode != true &&
+            keyboardView?.isUriInput != true &&
+            keyboardView?.isEmailInput != true
+        ) {
+            if (suppressNextSelectionReEdit) {
+                suppressNextSelectionReEdit = false
+                return
+            }
+            val jump = kotlin.math.abs(newSelStart - oldSelStart)
+            if (jump > 1) {
+                val ic = currentInputConnection ?: return
+                val before = ic.getTextBeforeCursor(24, 0)?.toString().orEmpty()
+                val after = ic.getTextAfterCursor(24, 0)?.toString().orEmpty()
+                val seps = " \n\t।.,!?;:\"()[]{}"
+                val leftToken = before.takeLastWhile { it !in seps }
+                val rightToken = after.takeWhile { it !in seps }
+                val fullToken = leftToken + rightToken
+                if (fullToken.isNotEmpty()) {
+                    if (isBanglaMode) {
+                        val roman = recentPhoneticMap[fullToken]
+                        if (!roman.isNullOrEmpty()) {
+                            reEditBeforeLen = leftToken.length
+                            reEditAfterLen = rightToken.length
+                            candidateStripView?.setCandidates(bongoEngine.getCandidatesForWord(roman).take(userPrefs.candidateCount))
+                            return
+                        }
+                    } else if (fullToken.length >= 2 && fullToken.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }) {
+                        reEditBeforeLen = leftToken.length
+                        reEditAfterLen = rightToken.length
+                        candidateStripView?.setCandidates(EnglishLexicon.getSuggestions(fullToken, userPrefs.candidateCount))
+                        return
+                    }
+                }
+                reEditBeforeLen = 0
+                reEditAfterLen = 0
+                englishActivePrefixLen = 0
                 candidateStripView?.clear()
             }
         }
@@ -1319,6 +1867,34 @@ class BongoInputMethodService : InputMethodService() {
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun shouldAutoSpaceAfterPunct(ch: Char, ic: android.view.inputmethod.InputConnection): Boolean {
+        if (!userPrefs.autoSpaceAfterPunctuation) return false
+        if (ch !in listOf(',', ';', ':', '!', '?', '।', '.')) return false
+        val kv = keyboardView
+        if (kv?.isUriInput == true || kv?.isEmailInput == true || kv?.isNumpadMode == true) return false
+        if (isPasswordField(currentInputEditorInfo)) return false
+        val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+        if (before.isEmpty() || before.last().isWhitespace()) return false
+        if (ch == '.' && (before.last().isDigit() || before.last() == '.')) return false
+        val after = ic.getTextAfterCursor(1, 0)?.toString().orEmpty()
+        if (after.startsWith(" ")) return false
+        return true
+    }
+
+    private fun countMultiWordChars(before: String, wordCount: Int): Int {
+        if (wordCount <= 0 || before.isEmpty()) return 0
+        var idx = before.length
+        var remaining = wordCount
+        val seps = " \n\t।.,!?;:"
+        while (idx > 0 && remaining > 0) {
+            while (idx > 0 && before[idx - 1] in seps) idx--
+            if (idx <= 0) break
+            while (idx > 0 && before[idx - 1] !in seps) idx--
+            remaining--
+        }
+        return before.length - idx
+    }
+
     override fun onDestroy() {
         try {
             clipboardManager?.removePrimaryClipChangedListener(clipListener)
@@ -1342,12 +1918,15 @@ class BongoInputMethodService : InputMethodService() {
         if (key == UserPreferences.KEY_ONE_HANDED_MODE) {
             applyOneHandedMode()
         }
-        if (key == UserPreferences.KEY_KEY_BORDERS) {
+        if (key == UserPreferences.KEY_KEY_BORDERS || key == UserPreferences.KEY_SPLIT_KEYBOARD) {
             keyboardView?.buildKeyboard()
         }
+        if (key == UserPreferences.KEY_TOOLBAR_ORDER || key == UserPreferences.KEY_TOOLBAR_HIDDEN) {
+            candidateStripView?.showShortcuts()
+        }
 
-        val palette = ThemePalette.getPalette(userPrefs.theme)
-        rootView?.setBackgroundColor(palette.surfaceColor)
+        val palette = ThemePalette.getPalette(userPrefs.theme, this)
+        applyFloatingMode(palette)
         dividerView?.setBackgroundColor(palette.dividerColor)
         leftOneHandedBar?.setBackgroundColor(palette.surfaceColor)
         rightOneHandedBar?.setBackgroundColor(palette.surfaceColor)
@@ -1355,6 +1934,7 @@ class BongoInputMethodService : InputMethodService() {
         keyboardView?.applyTheme(palette)
         emojiKeyboardView?.applyTheme(palette)
         clipboardKeyboardView?.applyTheme(palette)
+        textEditorKeyboardView?.applyTheme(palette)
 
         updateKeyboardContainerHeight()
         rootView?.requestLayout()

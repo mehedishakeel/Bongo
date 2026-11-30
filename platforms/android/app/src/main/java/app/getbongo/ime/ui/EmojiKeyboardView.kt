@@ -9,10 +9,14 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import app.getbongo.ime.model.ThemePalette
 import org.json.JSONArray
 
@@ -37,9 +41,27 @@ class EmojiKeyboardView @JvmOverloads constructor(
     private val categoryBar = LinearLayout(context)
     private val emojiContainer = LinearLayout(context)
     private val scrollView = ScrollView(context)
+    private val recyclerView = RecyclerView(context)
     private var currentPalette: ThemePalette = ThemePalette.getPalette("midnight")
 
-    private val emojiPrefs = context.getSharedPreferences("bongo_emoji_prefs", Context.MODE_PRIVATE)
+    private val toneChoicesContainer = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(6), dp(4), dp(6), dp(4))
+    }
+    private val tonePopupWindow = PopupWindow(
+        toneChoicesContainer,
+        LayoutParams.WRAP_CONTENT,
+        LayoutParams.WRAP_CONTENT
+    ).apply {
+        isClippingEnabled = false
+        isOutsideTouchable = true
+        isTouchable = true
+        elevation = dp(10).toFloat()
+    }
+
+    private val emojiPrefs = app.getbongo.ime.model.UserPreferences.storageContext(context)
+        .getSharedPreferences("bongo_emoji_prefs", Context.MODE_PRIVATE)
 
     companion object {
         private const val KEY_RECENTS = "recent_emojis"
@@ -295,15 +317,24 @@ class EmojiKeyboardView @JvmOverloads constructor(
         scrollView.apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
             isFillViewport = true
+            visibility = View.GONE
         }
 
         emojiContainer.apply {
             orientation = VERTICAL
             setPadding(dp(6), dp(8), dp(6), dp(8))
         }
-
         scrollView.addView(emojiContainer)
+
+        recyclerView.apply {
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            clipToPadding = false
+            itemAnimator = null
+        }
+
         addView(scrollView)
+        addView(recyclerView)
     }
 
     private fun setupBottomBar() {
@@ -381,56 +412,33 @@ class EmojiKeyboardView @JvmOverloads constructor(
             child.background = createTabBackground(isSelected)
         }
 
-        emojiContainer.removeAllViews()
         val category = CATEGORIES[categoryIndex]
 
         if (category.isSearch) {
+            recyclerView.visibility = View.GONE
+            scrollView.visibility = View.VISIBLE
+            emojiContainer.removeAllViews()
             renderSearchPanel()
             scrollView.smoothScrollTo(0, 0)
             return
         }
 
+        scrollView.visibility = View.GONE
+        recyclerView.visibility = View.VISIBLE
         val items = if (category.isRecent) getRecentEmojis() else category.emojis
-
-        if (category.isSticker) {
-            // Render Kaomoji Text Stickers in responsive 2-column or 3-column pill chips
-            val numColumns = 3
-            var rowLayout: LinearLayout? = null
-
-            items.forEachIndexed { idx, sticker ->
-                if (idx % numColumns == 0) {
-                    rowLayout = LinearLayout(context).apply {
-                        orientation = HORIZONTAL
-                        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(44)).apply {
-                            setMargins(0, dp(2), 0, dp(2))
-                        }
-                        weightSum = numColumns.toFloat()
-                    }
-                    emojiContainer.addView(rowLayout)
-                }
-
-                val tv = TextView(context).apply {
-                    text = sticker
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(currentPalette.keyTextColor)
-                    gravity = Gravity.CENTER
-                    background = createStickerChipBackground()
-                    layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
-                        setMargins(dp(3), dp(2), dp(3), dp(2))
-                    }
-                    setOnClickListener {
-                        recordRecentEmoji(sticker)
-                        onEmojiSelected?.invoke(sticker)
-                    }
-                }
-                rowLayout?.addView(tv)
-            }
+        val span = if (category.isSticker) {
+            3
+        } else if (resources.configuration.smallestScreenWidthDp >= 600) {
+            10
         } else {
-            renderEmojiGrid(items)
+            7
         }
-
-        scrollView.smoothScrollTo(0, 0)
+        val gm = recyclerView.layoutManager as? GridLayoutManager
+        if (gm == null || gm.spanCount != span) {
+            recyclerView.layoutManager = GridLayoutManager(context, span)
+        }
+        recyclerView.adapter = EmojiGridAdapter(items, isSticker = category.isSticker)
+        recyclerView.scrollToPosition(0)
     }
 
     private fun renderSearchPanel() {
@@ -496,33 +504,153 @@ class EmojiKeyboardView @JvmOverloads constructor(
         renderEmojiGrid(matched)
     }
 
-    private fun renderEmojiGrid(items: List<String>) {
-        val numColumns = if (resources.configuration.smallestScreenWidthDp >= 600) 10 else 7
-        var rowLayout: LinearLayout? = null
-
-        items.forEachIndexed { idx, emoji ->
-            if (idx % numColumns == 0) {
-                rowLayout = LinearLayout(context).apply {
-                    orientation = HORIZONTAL
-                    layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(44))
-                    weightSum = numColumns.toFloat()
-                }
-                emojiContainer.addView(rowLayout)
-            }
-
-            val tv = TextView(context).apply {
-                text = emoji
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-                gravity = Gravity.CENTER
-                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
-                background = createRippleBackground()
-                setOnClickListener {
-                    recordRecentEmoji(emoji)
-                    onEmojiSelected?.invoke(emoji)
-                }
-            }
-            rowLayout?.addView(tv)
+    private fun resolveToneBase(emoji: String): String {
+        val skinTones = listOf("\uD83C\uDFFB", "\uD83C\uDFFC", "\uD83C\uDFFD", "\uD83C\uDFFE", "\uD83C\uDFFF")
+        var stripped = emoji
+        for (tone in skinTones) {
+            stripped = stripped.replace(tone, "")
         }
+        return stripped
+    }
+
+    private fun isSkinTonable(emoji: String): Boolean {
+        val base = resolveToneBase(emoji).removeSuffix("\uFE0F")
+        return base in setOf(
+            "👍", "👎", "👏", "🙌", "🙏", "🤝", "✌", "🤞", "🤟", "🤘", "🤙", "👌",
+            "🤏", "👈", "👉", "👆", "👇", "✋", "🤚", "🖐", "🖖", "👋", "💪",
+            "✍", "💅", "🤳", "🤷", "🙋", "💁", "🤦", "🙇", "🧑", "👦", "👧", "👨", "👩", "👶"
+        )
+    }
+
+    private fun preferredVariantFor(emoji: String): String {
+        val base = resolveToneBase(emoji)
+        if (!isSkinTonable(base)) return emoji
+        return emojiPrefs.getString("tone_$base", emoji) ?: emoji
+    }
+
+    private fun showSkinTonePopup(anchor: View, emoji: String) {
+        val base = resolveToneBase(emoji)
+        if (!isSkinTonable(base) || !anchor.isAttachedToWindow || anchor.windowToken == null) return
+        val stem = base.removeSuffix("\uFE0F")
+        val variants = listOf(
+            base,
+            "$stem\uD83C\uDFFB",
+            "$stem\uD83C\uDFFC",
+            "$stem\uD83C\uDFFD",
+            "$stem\uD83C\uDFFE",
+            "$stem\uD83C\uDFFF"
+        )
+        try {
+            toneChoicesContainer.removeAllViews()
+            toneChoicesContainer.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(currentPalette.keyNormalColor)
+                setStroke(dp(1), currentPalette.stripPrimaryBorder)
+            }
+            for (variant in variants) {
+                val cell = TextView(context).apply {
+                    text = variant
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    background = createRippleBackground()
+                    setOnClickListener {
+                        emojiPrefs.edit().putString("tone_$base", variant).apply()
+                        recordRecentEmoji(variant)
+                        onEmojiSelected?.invoke(variant)
+                        try {
+                            if (tonePopupWindow.isShowing) tonePopupWindow.dismiss()
+                        } catch (_: Exception) {}
+                        if (selectedCategoryIndex > 0) loadCategory(selectedCategoryIndex)
+                    }
+                }
+                toneChoicesContainer.addView(cell)
+            }
+            toneChoicesContainer.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val loc = IntArray(2)
+            anchor.getLocationInWindow(loc)
+            val popupW = toneChoicesContainer.measuredWidth
+            val popupH = toneChoicesContainer.measuredHeight
+            val screenW = resources.displayMetrics.widthPixels
+            val popupX = (loc[0] + (anchor.width - popupW) / 2).coerceIn(dp(6), (screenW - popupW - dp(6)).coerceAtLeast(dp(6)))
+            val popupY = loc[1] - popupH - dp(6)
+            if (tonePopupWindow.isShowing) {
+                tonePopupWindow.update(popupX, popupY, popupW, popupH)
+            } else {
+                tonePopupWindow.showAtLocation(anchor, Gravity.NO_GRAVITY, popupX, popupY)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private inner class EmojiHolder(val label: TextView) : RecyclerView.ViewHolder(label)
+
+    private inner class EmojiGridAdapter(
+        private val items: List<String>,
+        private val isSticker: Boolean
+    ) : RecyclerView.Adapter<EmojiHolder>() {
+        override fun getItemCount(): Int = items.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EmojiHolder {
+            val tv = TextView(context).apply {
+                gravity = Gravity.CENTER
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(44)
+                ).apply {
+                    if (isSticker) setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+            }
+            return EmojiHolder(tv)
+        }
+
+        override fun onBindViewHolder(holder: EmojiHolder, position: Int) {
+            val rawItem = items[position]
+            val shown = if (isSticker) rawItem else preferredVariantFor(rawItem)
+            val tv = holder.label
+            tv.text = shown
+            if (isSticker) {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                tv.typeface = Typeface.DEFAULT_BOLD
+                tv.setTextColor(currentPalette.keyTextColor)
+                tv.background = createStickerChipBackground()
+                tv.setOnLongClickListener(null)
+            } else {
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                tv.typeface = Typeface.DEFAULT
+                tv.background = createRippleBackground()
+                tv.setOnLongClickListener { view ->
+                    if (isSkinTonable(rawItem)) {
+                        showSkinTonePopup(view, rawItem)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            tv.setOnClickListener {
+                recordRecentEmoji(shown)
+                onEmojiSelected?.invoke(shown)
+            }
+        }
+    }
+
+    private fun renderEmojiGrid(items: List<String>) {
+        val gm = recyclerView.layoutManager as? GridLayoutManager
+        val numColumns = if (resources.configuration.smallestScreenWidthDp >= 600) 10 else 7
+        if (gm == null || gm.spanCount != numColumns) {
+            recyclerView.layoutManager = GridLayoutManager(context, numColumns)
+        }
+        recyclerView.adapter = EmojiGridAdapter(items, isSticker = false)
+    }
+
+    override fun onDetachedFromWindow() {
+        if (tonePopupWindow.isShowing) {
+            tonePopupWindow.dismiss()
+        }
+        super.onDetachedFromWindow()
     }
 
     private fun createTabBackground(isSelected: Boolean): GradientDrawable = GradientDrawable().apply {

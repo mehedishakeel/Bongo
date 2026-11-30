@@ -27,4 +27,21 @@ class AvroPhoneticEngineTest {
         assertTrue(nexts.isNotEmpty())
         assertTrue(nexts.contains("তোমাকে") || nexts.contains("ভালো"))
     }
+
+    @Test
+    fun supportsBanglishCodeSwitchingAndOfflineEnglishSuggestions() {
+        engine.warmUp()
+        val banglish = engine.getCandidates("meeting")
+        assertTrue(banglish.contains("meeting"))
+
+        val prefixSuggestions = EnglishLexicon.getSuggestions("meeti", limit = 5)
+        assertTrue(prefixSuggestions.contains("meeting"))
+        assertEquals("meeti", prefixSuggestions.first())
+
+        val fuzzySuggestions = EnglishLexicon.getSuggestions("teh", limit = 5)
+        assertTrue(fuzzySuggestions.contains("the"))
+
+        val enNext = EnglishLexicon.predictNextWords("good")
+        assertTrue(enNext.contains("morning"))
+    }
 }

@@ -2,6 +2,7 @@ package app.getbongo.ime.model
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.UserManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,7 +11,7 @@ import org.json.JSONObject
  */
 class UserPreferences(context: Context) {
     private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        storageContext(context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var typingMode: Int
         get() = prefs.getInt(KEY_TYPING_MODE, 0)
@@ -95,6 +96,83 @@ class UserPreferences(context: Context) {
     var autoCapitalization: Boolean
         get() = prefs.getBoolean(KEY_AUTO_CAP, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CAP, value).apply()
+
+    var longPressDelayMs: Int
+        get() = prefs.getInt(KEY_LONG_PRESS_DELAY, 380).coerceIn(180, 600)
+        set(value) = prefs.edit().putInt(KEY_LONG_PRESS_DELAY, value.coerceIn(180, 600)).apply()
+
+    var autoSpaceAfterPunctuation: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SPACE_PUNCT, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SPACE_PUNCT, value).apply()
+
+    var quickPunctuationPopup: Boolean
+        get() = prefs.getBoolean(KEY_QUICK_PUNCT_POPUP, true)
+        set(value) = prefs.edit().putBoolean(KEY_QUICK_PUNCT_POPUP, value).apply()
+
+    var enableProbhatLayout: Boolean
+        get() = prefs.getBoolean(KEY_ENABLE_PROBHAT, false)
+        set(value) = prefs.edit().putBoolean(KEY_ENABLE_PROBHAT, value).apply()
+
+    var splitKeyboard: Boolean
+        get() = prefs.getBoolean(KEY_SPLIT_KEYBOARD, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPLIT_KEYBOARD, value).apply()
+
+    var floatingMode: Boolean
+        get() = prefs.getBoolean(KEY_FLOATING_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_FLOATING_MODE, value).apply()
+
+    var floatingOffsetX: Int
+        get() = prefs.getInt(KEY_FLOATING_X, 0)
+        set(value) = prefs.edit().putInt(KEY_FLOATING_X, value).apply()
+
+    var floatingOffsetY: Int
+        get() = prefs.getInt(KEY_FLOATING_Y, 48)
+        set(value) = prefs.edit().putInt(KEY_FLOATING_Y, value).apply()
+
+    fun getToolbarOrder(): List<String> {
+        val raw = prefs.getString(KEY_TOOLBAR_ORDER, null) ?: return DEFAULT_TOOLBAR_ORDER
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "")
+                if (id.isNotEmpty() && id !in list) list.add(id)
+            }
+            for (def in DEFAULT_TOOLBAR_ORDER) {
+                if (def !in list) list.add(def)
+            }
+            list
+        } catch (_: Exception) {
+            DEFAULT_TOOLBAR_ORDER
+        }
+    }
+
+    fun setToolbarOrder(order: List<String>) {
+        val arr = JSONArray()
+        order.distinct().forEach { arr.put(it) }
+        prefs.edit().putString(KEY_TOOLBAR_ORDER, arr.toString()).apply()
+    }
+
+    fun getHiddenToolbarItems(): Set<String> {
+        val raw = prefs.getString(KEY_TOOLBAR_HIDDEN, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            val set = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "")
+                if (id.isNotEmpty()) set.add(id)
+            }
+            set
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun setHiddenToolbarItems(hidden: Set<String>) {
+        val arr = JSONArray()
+        hidden.forEach { arr.put(it) }
+        prefs.edit().putString(KEY_TOOLBAR_HIDDEN, arr.toString()).apply()
+    }
 
     var statsWordsTyped: Int
         get() = prefs.getInt(KEY_STATS_WORDS, 0)
@@ -203,8 +281,49 @@ class UserPreferences(context: Context) {
         const val KEY_CLIPBOARD_HISTORY = "clipboard_history"
         const val KEY_CANDIDATE_COUNT = "candidate_count"
         const val KEY_AUTO_CAP = "auto_capitalization"
+        const val KEY_LONG_PRESS_DELAY = "long_press_delay_ms"
+        const val KEY_AUTO_SPACE_PUNCT = "auto_space_after_punctuation"
+        const val KEY_QUICK_PUNCT_POPUP = "quick_punctuation_popup"
+        const val KEY_TOOLBAR_ORDER = "toolbar_order"
+        const val KEY_TOOLBAR_HIDDEN = "toolbar_hidden"
+        const val KEY_ENABLE_PROBHAT = "enable_probhat_layout"
+        const val KEY_SPLIT_KEYBOARD = "split_keyboard"
+        const val KEY_FLOATING_MODE = "floating_mode"
+        const val KEY_FLOATING_X = "floating_offset_x"
+        const val KEY_FLOATING_Y = "floating_offset_y"
+        const val KEY_DE_MIGRATED = "de_storage_migrated"
+
+        val DEFAULT_TOOLBAR_ORDER = listOf(
+            "emoji", "theme", "clipboard", "editor", "onehanded",
+            "settings", "more", "voice", "esc", "tab", "ctrl",
+            "select_all", "copy", "paste", "cursor_left", "cursor_right"
+        )
         const val KEY_STATS_WORDS = "stats_words_typed"
         const val KEY_STATS_BN_WORDS = "stats_bangla_words"
         const val KEY_STATS_EN_WORDS = "stats_english_words"
+
+        /**
+         * Returns Device Encrypted storage context so Direct Boot works cleanly
+         * before first unlock, migrating legacy Credential Encrypted prefs once unlocked.
+         */
+        fun storageContext(context: Context): Context {
+            return try {
+                val deContext = context.createDeviceProtectedStorageContext()
+                val um = context.getSystemService(Context.USER_SERVICE) as? UserManager
+                if (um?.isUserUnlocked != false) {
+                    val dePrefs = deContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    if (!dePrefs.getBoolean(KEY_DE_MIGRATED, false)) {
+                        deContext.moveSharedPreferencesFrom(context, PREFS_NAME)
+                        deContext.moveSharedPreferencesFrom(context, "bongo_user_dictionary")
+                        deContext.moveSharedPreferencesFrom(context, "bongo_dictionary")
+                        deContext.moveSharedPreferencesFrom(context, "bongo_emoji_prefs")
+                        dePrefs.edit().putBoolean(KEY_DE_MIGRATED, true).apply()
+                    }
+                }
+                deContext
+            } catch (_: Exception) {
+                context
+            }
+        }
     }
 }

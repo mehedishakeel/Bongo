@@ -1,9 +1,14 @@
 package app.getbongo.ime.model
 
+import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
+import androidx.core.content.ContextCompat
 
 /**
- * Color palette configurations for Bongo IME themes.
+ * Color palette configurations for Bongo IME themes, including System Auto (Day/Night)
+ * and Material You wallpaper-adaptive Dynamic Colors on Android 12+.
  */
 data class ThemePalette(
     val name: String,
@@ -24,7 +29,22 @@ data class ThemePalette(
     val dividerColor: Int
 ) {
     companion object {
-        fun getPalette(themeName: String): ThemePalette = when (themeName.lowercase()) {
+        fun getPalette(themeName: String, context: Context? = null): ThemePalette {
+            val isNight = context?.let {
+                (it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            } ?: true
+
+            when (themeName.lowercase()) {
+                "auto" -> return getPalette(if (isNight) "midnight" else "light", context)
+                "dynamic" -> {
+                    if (context != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        return createMaterialYouPalette(context, isNight)
+                    }
+                    return getPalette(if (isNight) "midnight" else "light", context)
+                }
+            }
+
+            return when (themeName.lowercase()) {
             "oled" -> ThemePalette(
                 name = "oled",
                 surfaceColor = Color.parseColor("#000000"),
@@ -133,6 +153,55 @@ data class ThemePalette(
                 stripSecondaryText = Color.parseColor("#d4d4d8"),
                 dividerColor = Color.parseColor("#202123")
             )
+        }
+        }
+
+        private fun createMaterialYouPalette(context: Context, isNight: Boolean): ThemePalette {
+            fun sys(resId: Int, fallbackHex: String): Int = try {
+                ContextCompat.getColor(context, resId)
+            } catch (_: Exception) {
+                Color.parseColor(fallbackHex)
+            }
+
+            return if (isNight) {
+                ThemePalette(
+                    name = "dynamic",
+                    surfaceColor = sys(android.R.color.system_neutral1_900, "#18191b"),
+                    keyNormalColor = sys(android.R.color.system_neutral1_700, "#3c3d40"),
+                    keySpecialColor = sys(android.R.color.system_neutral2_800, "#222325"),
+                    keyReturnColor = sys(android.R.color.system_accent1_500, "#6366f1"),
+                    keyPressedColor = sys(android.R.color.system_neutral1_600, "#595a5f"),
+                    keyTextColor = sys(android.R.color.system_neutral1_50, "#ffffff"),
+                    keySpecialTextColor = sys(android.R.color.system_neutral1_100, "#e4e4e7"),
+                    keyHintColor = sys(android.R.color.system_neutral2_300, "#9ca3af"),
+                    keyBorderColor = sys(android.R.color.system_neutral2_700, "#27272a"),
+                    stripPrimaryBg = sys(android.R.color.system_accent1_700, "#312e81"),
+                    stripPrimaryText = sys(android.R.color.system_neutral1_10, "#ffffff"),
+                    stripPrimaryBorder = sys(android.R.color.system_accent1_300, "#a5b4fc"),
+                    stripSecondaryBg = sys(android.R.color.system_neutral1_800, "#1c1d20"),
+                    stripSecondaryText = sys(android.R.color.system_neutral1_200, "#d4d4d8"),
+                    dividerColor = sys(android.R.color.system_neutral2_800, "#202123")
+                )
+            } else {
+                ThemePalette(
+                    name = "dynamic",
+                    surfaceColor = sys(android.R.color.system_neutral1_100, "#f4f4f5"),
+                    keyNormalColor = sys(android.R.color.system_neutral1_0, "#ffffff"),
+                    keySpecialColor = sys(android.R.color.system_neutral2_200, "#e4e4e7"),
+                    keyReturnColor = sys(android.R.color.system_accent1_600, "#4f46e5"),
+                    keyPressedColor = sys(android.R.color.system_neutral2_300, "#d4d4d8"),
+                    keyTextColor = sys(android.R.color.system_neutral1_900, "#18181b"),
+                    keySpecialTextColor = sys(android.R.color.system_neutral1_800, "#27272a"),
+                    keyHintColor = sys(android.R.color.system_neutral2_500, "#71717a"),
+                    keyBorderColor = sys(android.R.color.system_neutral2_300, "#d4d4d8"),
+                    stripPrimaryBg = sys(android.R.color.system_accent1_100, "#e0e7ff"),
+                    stripPrimaryText = sys(android.R.color.system_accent1_900, "#312e81"),
+                    stripPrimaryBorder = sys(android.R.color.system_accent1_500, "#6366f1"),
+                    stripSecondaryBg = sys(android.R.color.system_neutral1_50, "#ffffff"),
+                    stripSecondaryText = sys(android.R.color.system_neutral1_700, "#3f3f46"),
+                    dividerColor = sys(android.R.color.system_neutral2_200, "#e4e4e7")
+                )
+            }
         }
     }
 }

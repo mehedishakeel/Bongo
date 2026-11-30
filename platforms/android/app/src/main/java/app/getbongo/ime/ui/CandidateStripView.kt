@@ -31,6 +31,8 @@ class CandidateStripView @JvmOverloads constructor(
         object Settings : ShortcutAction()
         object More : ShortcutAction()
         object Undo : ShortcutAction()
+        object Redo : ShortcutAction()
+        object TextEditor : ShortcutAction()
         object Esc : ShortcutAction()
         object Tab : ShortcutAction()
         object ToggleCtrl : ShortcutAction()
@@ -54,10 +56,12 @@ class CandidateStripView @JvmOverloads constructor(
     var onCandidateSelected: ((Int, String) -> Unit)? = null
     var onShortcutAction: ((ShortcutAction) -> Unit)? = null
 
-    private var palette: ThemePalette = ThemePalette.getPalette("midnight")
+    private val userPrefs = app.getbongo.ime.model.UserPreferences(context)
+    private var palette: ThemePalette = ThemePalette.getPalette("midnight", context)
     private var isCtrlActive = false
     private var isIncognito = false
     private var canUndo = false
+    private var canRedo = false
     private var ctrlTextView: TextView? = null
     private var isShowingCandidates = false
 
@@ -204,10 +208,100 @@ class CandidateStripView @JvmOverloads constructor(
     }
 
     fun setCanUndo(available: Boolean) {
-        if (canUndo != available) {
-            canUndo = available
+        setUndoRedoState(available, canRedo)
+    }
+
+    fun setUndoRedoState(undoAvailable: Boolean, redoAvailable: Boolean) {
+        if (canUndo != undoAvailable || canRedo != redoAvailable) {
+            canUndo = undoAvailable
+            canRedo = redoAvailable
             if (!isShowingCandidates) showShortcuts()
         }
+    }
+
+    fun showInlineSuggestions(views: List<View>) {
+        if (views.isEmpty()) {
+            showShortcuts()
+            return
+        }
+        isShowingCandidates = false
+        container.removeAllViews()
+        ctrlTextView = null
+        voicePromptView = null
+
+        for (v in views) {
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(dp(3), 0, dp(3), 0) }
+            v.layoutParams = lp
+            container.addView(v)
+        }
+        scrollTo(0, 0)
+    }
+
+    fun showEntityChips(entities: List<app.getbongo.ime.model.ClipboardEntity>, onPick: (app.getbongo.ime.model.ClipboardEntity) -> Unit) {
+        if (entities.isEmpty()) return
+        isShowingCandidates = false
+        container.removeAllViews()
+        ctrlTextView = null
+        voicePromptView = null
+
+        val closeBtn = TextView(context).apply {
+            text = "✕"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(palette.stripSecondaryText)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            gravity = Gravity.CENTER
+            background = createShortcutBackground(false)
+            setOnClickListener { showShortcuts() }
+        }
+        container.addView(closeBtn)
+
+        for (entity in entities) {
+            val pill = TextView(context).apply {
+                text = entity.badge
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.stripPrimaryText)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                gravity = Gravity.CENTER
+                background = createCandidateBackground(true)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(dp(3), 0, dp(3), 0) }
+                layoutParams = lp
+                setOnClickListener {
+                    onPick(entity)
+                    showShortcuts()
+                }
+            }
+            container.addView(pill)
+        }
+        scrollTo(0, 0)
+    }
+
+    fun showSwipeDeletePreview(wordCount: Int, previewText: String) {
+        isShowingCandidates = false
+        container.removeAllViews()
+        ctrlTextView = null
+        voicePromptView = null
+
+        val safePreview = previewText.replace("\n", " ").let {
+            if (it.length > 34) "…" + it.takeLast(34) else it
+        }
+        val tv = TextView(context).apply {
+            text = if (wordCount <= 0) "Swipe delete cancelled" else "⌫ Delete $wordCount word${if (wordCount == 1) "" else "s"}: $safePreview"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(palette.stripPrimaryBorder)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            gravity = Gravity.CENTER_VERTICAL
+            background = createShortcutBackground(wordCount > 0)
+        }
+        container.addView(tv)
     }
 
     fun showSearchBar(
@@ -360,25 +454,33 @@ class CandidateStripView @JvmOverloads constructor(
         if (canUndo) {
             shortcuts.add(Triple("↩ Undo", ShortcutAction.Undo, true))
         }
-        shortcuts.addAll(
-            listOf(
-                Triple("😊", ShortcutAction.Emoji, false),
-                Triple("🎨", ShortcutAction.Theme, false),
-                Triple("📋", ShortcutAction.Clipboard, false),
-                Triple("✋", ShortcutAction.OneHanded, false),
-                Triple("⚙️", ShortcutAction.Settings, false),
-                Triple("•••", ShortcutAction.More, false),
-                Triple("🎙️", ShortcutAction.VoiceInput, false),
-                Triple("Esc", ShortcutAction.Esc, false),
-                Triple("Tab", ShortcutAction.Tab, false),
-                Triple("Ctrl", ShortcutAction.ToggleCtrl, isCtrlActive),
-                Triple("Select All", ShortcutAction.SelectAll, false),
-                Triple("Copy", ShortcutAction.Copy, false),
-                Triple("Paste", ShortcutAction.Paste, false),
-                Triple("◀", ShortcutAction.CursorLeft, false),
-                Triple("▶", ShortcutAction.CursorRight, false)
-            )
+        if (canRedo) {
+            shortcuts.add(Triple("↪ Redo", ShortcutAction.Redo, true))
+        }
+        val hidden = userPrefs.getHiddenToolbarItems()
+        val actionMap = mapOf(
+            "emoji" to Triple("😊", ShortcutAction.Emoji, false),
+            "theme" to Triple("🎨", ShortcutAction.Theme, false),
+            "clipboard" to Triple("📋", ShortcutAction.Clipboard, false),
+            "editor" to Triple("✥ Edit", ShortcutAction.TextEditor, false),
+            "onehanded" to Triple("✋", ShortcutAction.OneHanded, false),
+            "settings" to Triple("⚙️", ShortcutAction.Settings, false),
+            "more" to Triple("•••", ShortcutAction.More, false),
+            "voice" to Triple("🎙️", ShortcutAction.VoiceInput, false),
+            "esc" to Triple("Esc", ShortcutAction.Esc, false),
+            "tab" to Triple("Tab", ShortcutAction.Tab, false),
+            "ctrl" to Triple("Ctrl", ShortcutAction.ToggleCtrl, isCtrlActive),
+            "select_all" to Triple("Select All", ShortcutAction.SelectAll, false),
+            "copy" to Triple("Copy", ShortcutAction.Copy, false),
+            "paste" to Triple("Paste", ShortcutAction.Paste, false),
+            "cursor_left" to Triple("◀", ShortcutAction.CursorLeft, false),
+            "cursor_right" to Triple("▶", ShortcutAction.CursorRight, false)
         )
+        for (id in userPrefs.getToolbarOrder()) {
+            if (id !in hidden) {
+                actionMap[id]?.let { shortcuts.add(it) }
+            }
+        }
 
         if (isIncognito) {
             val incogBadge = TextView(context).apply {

@@ -84,5 +84,27 @@ class FixedLayoutEngineTest {
         assertEquals("খ", FixedLayoutEngine.getDisplayLabel('j', FixedLayoutEngine.LAYOUT_NATIONAL, shifted = true))
         assertEquals("ক", FixedLayoutEngine.getDisplayLabel('k', FixedLayoutEngine.LAYOUT_BORNO, shifted = false))
         assertEquals("খ", FixedLayoutEngine.getDisplayLabel('k', FixedLayoutEngine.LAYOUT_BORNO, shifted = true))
+        assertEquals("ক", FixedLayoutEngine.getDisplayLabel('k', FixedLayoutEngine.LAYOUT_PROBHAT, shifted = false))
+        assertEquals("খ", FixedLayoutEngine.getDisplayLabel('k', FixedLayoutEngine.LAYOUT_PROBHAT, shifted = true))
+    }
+
+    @Test
+    fun probhatLayoutTypesVowelsConsonantsAndPreBaseKars() {
+        val engine = FixedLayoutEngine()
+        engine.setLayout(FixedLayoutEngine.LAYOUT_PROBHAT)
+
+        // i (ি) + k (ক) -> কি in pre-base kar reordering
+        assertEquals("ি", engine.feedChar('i'))
+        assertEquals("কি", engine.feedChar('k'))
+        assertEquals("কি", engine.commitText())
+
+        // A (অ) + m (ম) + a (া) + r (র) -> অমার, k (ক) + a (া) -> কা
+        engine.feedChar('k')
+        assertEquals("কা", engine.feedChar('a'))
+        assertEquals("কা", engine.commitText())
+
+        // Backslash maps to ZWNJ, . maps to ।
+        assertEquals("।", engine.feedChar('.'))
+        assertEquals("।", engine.commitText())
     }
 }

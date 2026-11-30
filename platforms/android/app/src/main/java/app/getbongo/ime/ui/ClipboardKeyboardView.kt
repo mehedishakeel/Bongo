@@ -10,9 +10,11 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import app.getbongo.ime.model.ClipboardEntry
 import app.getbongo.ime.model.ThemePalette
 
@@ -43,8 +45,8 @@ class ClipboardKeyboardView @JvmOverloads constructor(
     private val searchBtn = TextView(context)
     private val clearBtn = TextView(context)
     private val dividerTop = View(context)
-    private val scrollView = ScrollView(context)
-    private val listContainer = LinearLayout(context)
+    private val emptyStateContainer = LinearLayout(context)
+    private val recyclerView = RecyclerView(context)
     private val bottomBar = LinearLayout(context)
     private val abcBtn = TextView(context)
     private val pasteLatestBtn = TextView(context)
@@ -145,16 +147,21 @@ class ClipboardKeyboardView @JvmOverloads constructor(
     }
 
     private fun setupScrollArea() {
-        scrollView.apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
-            isFillViewport = true
-        }
-        listContainer.apply {
+        emptyStateContainer.apply {
             orientation = VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
             setPadding(dp(8), dp(8), dp(8), dp(8))
+            visibility = View.GONE
         }
-        scrollView.addView(listContainer)
-        addView(scrollView)
+        recyclerView.apply {
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            clipToPadding = false
+            layoutManager = LinearLayoutManager(context)
+            itemAnimator = null
+        }
+        addView(emptyStateContainer)
+        addView(recyclerView)
     }
 
     private fun setupBottomBar() {
@@ -212,12 +219,38 @@ class ClipboardKeyboardView @JvmOverloads constructor(
         addView(bottomBar)
     }
 
+    private inner class ClipHolder(val container: LinearLayout) : RecyclerView.ViewHolder(container)
+
+    private inner class ClipboardAdapter(
+        private val items: List<ClipboardEntry>
+    ) : RecyclerView.Adapter<ClipHolder>() {
+        override fun getItemCount(): Int = items.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ClipHolder {
+            val holderBox = LinearLayout(context).apply {
+                orientation = VERTICAL
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            return ClipHolder(holderBox)
+        }
+
+        override fun onBindViewHolder(holder: ClipHolder, position: Int) {
+            holder.container.removeAllViews()
+            holder.container.addView(createEntryCard(items[position]))
+        }
+    }
+
     private fun render() {
-        listContainer.removeAllViews()
         pasteLatestBtn.isEnabled = entries.isNotEmpty()
         pasteLatestBtn.alpha = if (entries.isEmpty()) 0.45f else 1.0f
 
         if (entries.isEmpty()) {
+            recyclerView.visibility = View.GONE
+            emptyStateContainer.visibility = View.VISIBLE
+            emptyStateContainer.removeAllViews()
             val emptyCard = LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
@@ -244,14 +277,14 @@ class ClipboardKeyboardView @JvmOverloads constructor(
             }
             emptyCard.addView(title)
             emptyCard.addView(sub)
-            listContainer.addView(emptyCard)
+            emptyStateContainer.addView(emptyCard)
             return
         }
 
-        for (entry in entries) {
-            listContainer.addView(createEntryCard(entry))
-        }
-        scrollView.smoothScrollTo(0, 0)
+        emptyStateContainer.visibility = View.GONE
+        recyclerView.visibility = View.VISIBLE
+        recyclerView.adapter = ClipboardAdapter(entries)
+        recyclerView.scrollToPosition(0)
     }
 
     private fun createEntryCard(entry: ClipboardEntry): View {
@@ -283,6 +316,46 @@ class ClipboardKeyboardView @JvmOverloads constructor(
             ellipsize = TextUtils.TruncateAt.END
         }
         textCol.addView(previewTv)
+
+        val entities = if (!entry.isSensitive) {
+            app.getbongo.ime.model.ClipboardEntityExtractor.extract(entry.text, maxCount = 2)
+        } else {
+            emptyList()
+        }
+        if (entities.isNotEmpty() && entities.any { it.value != entry.text.trim() }) {
+            val chipRow = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                setPadding(0, dp(4), 0, 0)
+            }
+            for (entity in entities) {
+                if (entity.value == entry.text.trim()) continue
+                val chip = TextView(context).apply {
+                    text = entity.badge
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(palette.stripPrimaryText)
+                    setPadding(dp(8), dp(3), dp(8), dp(3))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(6).toFloat()
+                        setColor(palette.stripPrimaryBg)
+                        setStroke(dp(1), palette.stripPrimaryBorder)
+                    }
+                    val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(0, 0, dp(4), 0)
+                    }
+                    layoutParams = lp
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        onPasteEntry?.invoke(entry.copy(text = entity.value))
+                    }
+                }
+                chipRow.addView(chip)
+            }
+            if (chipRow.childCount > 0) {
+                textCol.addView(chipRow)
+            }
+        }
 
         if (entry.isPinned || entry.isSensitive) {
             val badgeTv = TextView(context).apply {

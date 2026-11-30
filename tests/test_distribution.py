@@ -499,7 +499,9 @@ class DistributionTests(unittest.TestCase):
             'app/src/main/java/app/getbongo/ime/ui/CandidateStripView.kt',
             'app/src/main/java/app/getbongo/ime/ui/ClipboardKeyboardView.kt',
             'app/src/main/java/app/getbongo/ime/ui/EmojiKeyboardView.kt',
+            'app/src/main/java/app/getbongo/ime/ui/TextEditorKeyboardView.kt',
             'app/src/main/java/app/getbongo/ime/ui/SettingsActivity.kt',
+            'app/src/main/java/app/getbongo/ime/engine/EnglishLexicon.kt',
             'app/src/main/java/app/getbongo/ime/model/ClipboardModels.kt',
             'app/src/main/java/app/getbongo/ime/util/BengaliNumberToWords.kt',
             'app/src/main/java/app/getbongo/ime/util/MathEvaluator.kt',
@@ -553,8 +555,8 @@ class DistributionTests(unittest.TestCase):
         self.assertNotIn('Bangla.phonetic', strings_xml)
 
         keyboard_kt = (android_dir / 'app/src/main/java/app/getbongo/ime/ui/BongoKeyboardView.kt').read_text(encoding='utf-8')
-        self.assertIn('"SPACE" -> getInputModeLabel()', keyboard_kt)
-        for label in ('"Bongo"', '"National"', '"Borno"', '"English"'):
+        self.assertIn('"SPACE" -> if (isNumpadMode) "␣" else getInputModeLabel()', keyboard_kt)
+        for label in ('"Bongo"', '"National"', '"Borno"', '"Probhat"', '"English"'):
             self.assertIn(label, keyboard_kt)
         self.assertNotIn('Bangla.phonetic', keyboard_kt)
 

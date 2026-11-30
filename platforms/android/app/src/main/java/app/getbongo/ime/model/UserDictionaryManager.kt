@@ -11,7 +11,19 @@ import java.io.File
 class UserDictionaryManager(private val context: Context) {
 
     private val file: File
-        get() = File(context.filesDir, "autocorrect.json")
+        get() {
+            val storageCtx = UserPreferences.storageContext(context)
+            val deFile = File(storageCtx.filesDir, "autocorrect.json")
+            if (!deFile.exists()) {
+                try {
+                    val ceFile = File(context.filesDir, "autocorrect.json")
+                    if (ceFile.exists()) {
+                        ceFile.copyTo(deFile, overwrite = false)
+                    }
+                } catch (_: Exception) {}
+            }
+            return deFile
+        }
 
     fun getShortcuts(): Map<String, String> {
         val map = mutableMapOf<String, String>()

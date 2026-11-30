@@ -55,4 +55,20 @@ class ClipboardModelTest {
         assertEquals(1, afterExpiry.size)
         assertEquals("Persistent note", afterExpiry[0].text)
     }
+
+    @Test
+    fun extractsOtpUrlsEmailsAndPhonesCleanly() {
+        val sms = "Your verification OTP is 492817. Visit https://getbongo.app/login or email help@getbongo.app or call +8801712345678."
+        val entities = ClipboardEntityExtractor.extract(sms, maxCount = 4)
+
+        assertTrue(entities.any { it.kind == "OTP" && it.value == "492817" })
+        assertTrue(entities.any { it.kind == "URL" && it.value == "https://getbongo.app/login" })
+        assertTrue(entities.any { it.kind == "EMAIL" && it.value == "help@getbongo.app" })
+        assertTrue(entities.any { it.kind == "PHONE" && it.value.contains("8801712345678") })
+
+        val bareOtp = ClipboardEntityExtractor.extract("849201")
+        assertEquals(1, bareOtp.size)
+        assertEquals("OTP", bareOtp[0].kind)
+        assertEquals("849201", bareOtp[0].value)
+    }
 }

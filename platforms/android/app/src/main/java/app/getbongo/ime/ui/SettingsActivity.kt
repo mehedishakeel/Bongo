@@ -31,8 +31,15 @@ import app.getbongo.ime.model.UserPreferences
  */
 class SettingsActivity : Activity() {
 
+    private var refreshShortcutsCallback: (() -> Unit)? = null
+
     private lateinit var userPrefs: UserPreferences
     private lateinit var heroCardContainer: LinearLayout
+
+    private companion object {
+        const val REQ_IMPORT_SHORTCUTS = 4101
+        const val REQ_EXPORT_SHORTCUTS = 4102
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +119,8 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(8), 0, dp(14))
         }
         val themeOptions = listOf(
+            "auto" to "System Auto",
+            "dynamic" to "Material You",
             "midnight" to "Midnight",
             "oled" to "OLED Black",
             "light" to "Light",
@@ -234,6 +243,20 @@ class SettingsActivity : Activity() {
             "Show digits (1-0 / ১-০) directly above letters",
             userPrefs.showNumberRow
         ) { userPrefs.showNumberRow = it })
+        appearanceCard.addView(createDivider())
+
+        appearanceCard.addView(createSwitchRow(
+            "Split Thumb Keyboard",
+            "Split keys around a center gap in landscape & tablet mode",
+            userPrefs.splitKeyboard
+        ) { userPrefs.splitKeyboard = it })
+        appearanceCard.addView(createDivider())
+
+        appearanceCard.addView(createSwitchRow(
+            "Floating Keyboard",
+            "Undock and drag a compact floating keyboard anywhere on screen",
+            userPrefs.floatingMode
+        ) { userPrefs.floatingMode = it })
 
         container.addView(appearanceCard)
         container.addView(createSpacer(dp(22)))
@@ -247,7 +270,8 @@ class SettingsActivity : Activity() {
         val layoutOptions = listOf(
             Triple(0, "Avro Phonetic", "Standard phonetic typing (e.g. ami ➔ আমি)"),
             Triple(1, "National / Bijoy", "Traditional fixed Bijoy & National layout"),
-            Triple(2, "Borno", "Alternative phonetic scheme")
+            Triple(2, "Borno", "Alternative phonetic scheme"),
+            Triple(3, "Probhat", "Classic fixed Probhat layout (e.g. k+i ➔ কি)")
         )
 
         val layoutTitleViews = mutableListOf<TextView>()
@@ -320,6 +344,13 @@ class SettingsActivity : Activity() {
             layoutCard.addView(row)
         }
 
+        layoutCard.addView(createDivider())
+        layoutCard.addView(createSwitchRow(
+            "Include Probhat in Spacebar Cycle",
+            "Swipe spacebar through Probhat alongside Bongo, National, Borno & English",
+            userPrefs.enableProbhatLayout
+        ) { userPrefs.enableProbhatLayout = it })
+
         container.addView(layoutCard)
         container.addView(createSpacer(dp(22)))
 
@@ -360,6 +391,62 @@ class SettingsActivity : Activity() {
             "Hold down letters for symbols and digits",
             userPrefs.longPressSymbols
         ) { userPrefs.longPressSymbols = it })
+        gesturesCard.addView(createDivider())
+
+        gesturesCard.addView(createSwitchRow(
+            "Quick Punctuation Menu",
+            "Long-press '.' or '।' for ?, !, ;, :, and quotes",
+            userPrefs.quickPunctuationPopup
+        ) { userPrefs.quickPunctuationPopup = it })
+        gesturesCard.addView(createDivider())
+
+        gesturesCard.addView(createSwitchRow(
+            "Auto-Space After Punctuation",
+            "Automatically insert space after comma, period, '?', '!'",
+            userPrefs.autoSpaceAfterPunctuation
+        ) { userPrefs.autoSpaceAfterPunctuation = it })
+        gesturesCard.addView(createDivider())
+
+        val lpDelayRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+        }
+        lpDelayRow.addView(createSettingTitle("Long-Press Delay", "Hold time before alternate popup").apply {
+            setPadding(0, 0, dp(8), 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val lpChipsLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val lpDelays = listOf("Fast" to 240, "Normal" to 380, "Slow" to 520)
+        fun refreshLpDelayChips() {
+            lpChipsLayout.removeAllViews()
+            for ((label, ms) in lpDelays) {
+                val isSelected = userPrefs.longPressDelayMs == ms
+                val chip = TextView(this).apply {
+                    text = label
+                    textSize = 12.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#8e8e93"))
+                    setPadding(dp(10), dp(5), dp(10), dp(5))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(if (isSelected) Color.parseColor("#6366f1") else Color.parseColor("#2c2c2e"))
+                    }
+                    val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(dp(3), 0, dp(3), 0)
+                    }
+                    layoutParams = lp
+                    setOnClickListener {
+                        userPrefs.longPressDelayMs = ms
+                        refreshLpDelayChips()
+                    }
+                }
+                lpChipsLayout.addView(chip)
+            }
+        }
+        refreshLpDelayChips()
+        lpDelayRow.addView(lpChipsLayout)
+        gesturesCard.addView(lpDelayRow)
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
@@ -471,13 +558,13 @@ class SettingsActivity : Activity() {
                         userPrefs.vibrationDurationMs = ms
                         refreshIntensityChips()
                         try {
-                            val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                v?.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                            val v = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
                             } else {
                                 @Suppress("DEPRECATION")
-                                v?.vibrate(ms.toLong())
+                                getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
                             }
+                            v?.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), android.os.VibrationEffect.DEFAULT_AMPLITUDE))
                         } catch (_: Exception) {}
                     }
                 }
@@ -716,6 +803,65 @@ class SettingsActivity : Activity() {
         actionsRow.addView(resetMemoryBtn)
         shortcutsCard.addView(actionsRow)
 
+        val fileIoRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val importFileBtn = Button(this).apply {
+            text = "Import JSON File"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#1f1f26"))
+                setStroke(dp(1), Color.parseColor("#2d2d38"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                setMargins(0, 0, dp(4), 0)
+            }
+            setOnClickListener {
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_IMPORT_SHORTCUTS)
+                } catch (_: Exception) {}
+            }
+        }
+        val exportFileBtn = Button(this).apply {
+            text = "Save JSON File"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#1f1f26"))
+                setStroke(dp(1), Color.parseColor("#2d2d38"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                setMargins(dp(4), 0, 0, 0)
+            }
+            setOnClickListener {
+                try {
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, "bongo_shortcuts.json")
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_EXPORT_SHORTCUTS)
+                } catch (_: Exception) {}
+            }
+        }
+        fileIoRow.addView(importFileBtn)
+        fileIoRow.addView(exportFileBtn)
+        shortcutsCard.addView(fileIoRow)
+
+        refreshShortcutsCallback = { refreshShortcutsList() }
+
         container.addView(shortcutsCard)
         container.addView(createSpacer(dp(22)))
 
@@ -881,6 +1027,104 @@ class SettingsActivity : Activity() {
         container.addView(privacyCard)
         container.addView(createSpacer(dp(22)))
 
+        // --- Toolbar Customization Card ---
+        container.addView(createSectionHeader("TOOLBAR CUSTOMIZATION"))
+        val toolbarCard = createGroupCard()
+        toolbarCard.addView(createSettingTitle("Shortcut Strip Order & Visibility", "Show, hide, or reorder tools in the top strip"))
+        val toolbarListContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val toolbarLabels = mapOf(
+            "emoji" to "😊 Emoji",
+            "theme" to "🎨 Theme Cycle",
+            "clipboard" to "📋 Clipboard",
+            "editor" to "✥ Text Editor Pad",
+            "onehanded" to "✋ One-Handed",
+            "settings" to "⚙️ Settings",
+            "more" to "••• Options Panel",
+            "voice" to "🎙️ Voice Typing",
+            "esc" to "Esc Key",
+            "tab" to "Tab Key",
+            "ctrl" to "Ctrl Key",
+            "select_all" to "Select All",
+            "copy" to "Copy",
+            "paste" to "Paste",
+            "cursor_left" to "◀ Cursor Left",
+            "cursor_right" to "▶ Cursor Right"
+        )
+        fun refreshToolbarCustomizer() {
+            toolbarListContainer.removeAllViews()
+            val order = userPrefs.getToolbarOrder().toMutableList()
+            val hidden = userPrefs.getHiddenToolbarItems().toMutableSet()
+            order.forEachIndexed { idx, id ->
+                val isVisible = id !in hidden
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                }
+                val title = TextView(this).apply {
+                    text = toolbarLabels[id] ?: id
+                    textSize = 13f
+                    setTextColor(if (isVisible) Color.WHITE else Color.parseColor("#71717a"))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val upBtn = TextView(this).apply {
+                    text = "▲"
+                    textSize = 12f
+                    setTextColor(if (idx > 0) Color.WHITE else Color.parseColor("#3f3f46"))
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    setOnClickListener {
+                        if (idx > 0) {
+                            val swap = order[idx - 1]
+                            order[idx - 1] = id
+                            order[idx] = swap
+                            userPrefs.setToolbarOrder(order)
+                            refreshToolbarCustomizer()
+                        }
+                    }
+                }
+                val downBtn = TextView(this).apply {
+                    text = "▼"
+                    textSize = 12f
+                    setTextColor(if (idx < order.lastIndex) Color.WHITE else Color.parseColor("#3f3f46"))
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    setOnClickListener {
+                        if (idx < order.lastIndex) {
+                            val swap = order[idx + 1]
+                            order[idx + 1] = id
+                            order[idx] = swap
+                            userPrefs.setToolbarOrder(order)
+                            refreshToolbarCustomizer()
+                        }
+                    }
+                }
+                val toggleBtn = TextView(this).apply {
+                    text = if (isVisible) "Shown" else "Hidden"
+                    textSize = 11.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if (isVisible) Color.WHITE else Color.parseColor("#9ca3af"))
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat()
+                        setColor(if (isVisible) Color.parseColor("#4f46e5") else Color.parseColor("#27272a"))
+                    }
+                    setOnClickListener {
+                        if (id in hidden) hidden.remove(id) else hidden.add(id)
+                        userPrefs.setHiddenToolbarItems(hidden)
+                        refreshToolbarCustomizer()
+                    }
+                }
+                row.addView(title)
+                row.addView(upBtn)
+                row.addView(downBtn)
+                row.addView(toggleBtn)
+                toolbarListContainer.addView(row)
+            }
+        }
+        refreshToolbarCustomizer()
+        toolbarCard.addView(toolbarListContainer)
+        container.addView(toolbarCard)
+        container.addView(createSpacer(dp(22)))
+
         // --- Core Engine Status Badge ---
         container.addView(createSectionHeader("CORE ENGINE"))
         val statusCard = createGroupCard()
@@ -929,6 +1173,35 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         updateHeroCard()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val userDict = app.getbongo.ime.model.UserDictionaryManager(this)
+        when (requestCode) {
+            REQ_IMPORT_SHORTCUTS -> {
+                try {
+                    val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return
+                    val count = userDict.importFromJson(content)
+                    refreshShortcutsCallback?.invoke()
+                    android.widget.Toast.makeText(this, "Imported $count shortcuts!", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(this, "Failed to import shortcuts JSON", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            REQ_EXPORT_SHORTCUTS -> {
+                try {
+                    val json = userDict.exportToJson()
+                    contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                    android.widget.Toast.makeText(this, "Exported shortcuts JSON!", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(this, "Failed to export shortcuts JSON", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     private fun isBongoEnabled(): Boolean {

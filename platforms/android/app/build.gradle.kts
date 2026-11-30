@@ -5,13 +5,13 @@ plugins {
 
 android {
     namespace = "app.getbongo.ime"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "app.getbongo.ime"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 10
+        targetSdk = 35
+        versionCode = 11
         versionName = "1.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

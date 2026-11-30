@@ -133,3 +133,73 @@ object ClipboardStoreLogic {
         return (pinned + unpinned).take(MAX_ITEMS).toMutableList()
     }
 }
+
+/** Extracted smart entity (OTP, URL, Email, Phone) from a copied clipboard snippet. */
+data class ClipboardEntity(
+    val kind: String,
+    val value: String,
+    val badge: String
+)
+
+/**
+ * Pure offline extractor for high-value tokens inside copied text (OTP codes, URLs,
+ * email addresses, and phone numbers) matching Gboard smart clipboard chips.
+ */
+object ClipboardEntityExtractor {
+    private val URL_REGEX = Regex("""https?://[^\s<>"']+""")
+    private val EMAIL_REGEX = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+    private val OTP_CONTEXT_REGEX = Regex("""(?i)(?:otp|code|pin|verify|verification|passcode|কোড|ওটিপি|পিন)[^\d]{0,20}(\d{4,8})\b|\b(\d{4,8})[^\d]{0,16}(?:is your|otp|code|pin|verify|কোড|ওটিপি)""")
+    private val STANDALONE_OTP_REGEX = Regex("""^\s*(\d{4,8})\s*$""")
+    private val PHONE_REGEX = Regex("""(?<!\d)(\+?\d[\d\s\-().]{6,15}\d)(?!\d)""")
+
+    fun extract(text: String, maxCount: Int = 3): List<ClipboardEntity> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.length > 1000) return emptyList()
+
+        val found = mutableListOf<ClipboardEntity>()
+        val seenValues = mutableSetOf<String>()
+
+        fun addEntity(kind: String, value: String, icon: String) {
+            val clean = value.trim()
+            if (clean.isNotEmpty() && seenValues.add(clean) && found.size < maxCount) {
+                val display = if (clean.length > 22) clean.take(22) + "…" else clean
+                found.add(ClipboardEntity(kind = kind, value = clean, badge = "$icon $display"))
+            }
+        }
+
+        // 1. OTP codes (highest priority)
+        val standaloneOtp = STANDALONE_OTP_REGEX.matchEntire(trimmed)?.groupValues?.getOrNull(1)
+        if (standaloneOtp != null) {
+            addEntity("OTP", standaloneOtp, "🔑")
+        } else {
+            OTP_CONTEXT_REGEX.find(trimmed)?.let { m ->
+                val code = m.groupValues[1].ifEmpty { m.groupValues[2] }
+                if (code.isNotEmpty()) addEntity("OTP", code, "🔑")
+            }
+        }
+
+        // 2. URLs
+        for (match in URL_REGEX.findAll(trimmed)) {
+            addEntity("URL", match.value.trimEnd('.', ',', ';', ')'), "🔗")
+            if (found.size >= maxCount) return found
+        }
+
+        // 3. Emails
+        for (match in EMAIL_REGEX.findAll(trimmed)) {
+            addEntity("EMAIL", match.value, "✉️")
+            if (found.size >= maxCount) return found
+        }
+
+        // 4. Phone numbers (must have 8-15 digits and not equal already-extracted OTP)
+        for (match in PHONE_REGEX.findAll(trimmed)) {
+            val raw = match.groupValues[1].trim()
+            val digitsOnly = raw.filter { it.isDigit() }
+            if (digitsOnly.length in 8..15 && !seenValues.contains(digitsOnly)) {
+                addEntity("PHONE", raw, "📞")
+            }
+            if (found.size >= maxCount) break
+        }
+
+        return found
+    }
+}

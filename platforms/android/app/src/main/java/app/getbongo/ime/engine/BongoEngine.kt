@@ -48,13 +48,25 @@ class BongoEngine {
         }
     }
 
+    fun warmUp() {
+        fallbackEngine.warmUp()
+    }
+
+    fun getCandidatesForWord(roman: String): List<String> {
+        return fallbackEngine.getCandidates(roman)
+    }
+
     fun isFixedLayout(): Boolean =
         currentLayout == FixedLayoutEngine.LAYOUT_NATIONAL ||
-        currentLayout == FixedLayoutEngine.LAYOUT_BORNO
+        currentLayout == FixedLayoutEngine.LAYOUT_BORNO ||
+        currentLayout == FixedLayoutEngine.LAYOUT_PROBHAT
 
     fun setLayout(layout: Int) {
         currentLayout = layout
-        if (layout == FixedLayoutEngine.LAYOUT_NATIONAL || layout == FixedLayoutEngine.LAYOUT_BORNO) {
+        if (layout == FixedLayoutEngine.LAYOUT_NATIONAL ||
+            layout == FixedLayoutEngine.LAYOUT_BORNO ||
+            layout == FixedLayoutEngine.LAYOUT_PROBHAT
+        ) {
             fixedEngine.setLayout(layout)
         }
         if (nativePtr != 0L) {

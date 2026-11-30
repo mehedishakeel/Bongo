@@ -15,6 +15,7 @@ class FixedLayoutEngine {
         const val LAYOUT_PHONETIC = 0
         const val LAYOUT_NATIONAL = 1
         const val LAYOUT_BORNO = 2
+        const val LAYOUT_PROBHAT = 3
 
         private const val B_HASANTA = '\u09CD'
         private const val B_CHANDRA = '\u0981'
@@ -109,11 +110,34 @@ class FixedLayoutEngine {
             '5' to "৫", '6' to "৬", '7' to "৭", '8' to "৮", '9' to "৯"
         )
 
+        // Official Probhat layout from vendor/rust/riti/data/Probhat.json
+        val PROBHAT_MAP: Map<Char, String> = mapOf(
+            'a' to "া", 'b' to "ব", 'c' to "চ", 'd' to "ড", 'e' to "ী",
+            'f' to "ত", 'g' to "গ", 'h' to "হ", 'i' to "ি", 'j' to "জ",
+            'k' to "ক", 'l' to "ল", 'm' to "ম", 'n' to "ন", 'o' to "ও",
+            'p' to "প", 'q' to "দ", 'r' to "র", 's' to "স", 't' to "ট",
+            'u' to "ু", 'v' to "আ", 'w' to "ূ", 'x' to "শ", 'y' to "এ",
+            'z' to "য়",
+            'A' to "অ", 'B' to "ভ", 'C' to "ছ", 'D' to "ঢ", 'E' to "ঈ",
+            'F' to "থ", 'G' to "ঘ", 'H' to "ঃ", 'I' to "ই", 'J' to "ঝ",
+            'K' to "খ", 'L' to "ং", 'M' to "ঙ", 'N' to "ণ", 'O' to "ঔ",
+            'P' to "ফ", 'Q' to "ধ", 'R' to "ড়", 'S' to "ষ", 'T' to "ঠ",
+            'U' to "উ", 'V' to "ঋ", 'W' to "ঊ", 'X' to "ঢ়", 'Y' to "ঐ",
+            'Z' to "য",
+            '[' to "ে", '{' to "ৈ", ']' to "ো", '}' to "ৌ",
+            '/' to "্", '*' to "ৎ", '<' to "ৃ", '>' to "ঁ",
+            '$' to "৳", '&' to "ঞ", '|' to "॥", '\\' to "\u200C",
+            '`' to "\u200D", '.' to "।",
+            '0' to "০", '1' to "১", '2' to "২", '3' to "৩", '4' to "৪",
+            '5' to "৫", '6' to "৬", '7' to "৭", '8' to "৮", '9' to "৯"
+        )
+
         fun getDisplayLabel(key: Char, layout: Int, shifted: Boolean): String? {
             val lookupChar = if (shifted) key.uppercaseChar() else key.lowercaseChar()
             val map = when (layout) {
                 LAYOUT_NATIONAL -> NATIONAL_MAP
                 LAYOUT_BORNO -> BORNO_MAP
+                LAYOUT_PROBHAT -> PROBHAT_MAP
                 else -> return null
             }
             return map[lookupChar]
@@ -163,6 +187,7 @@ class FixedLayoutEngine {
         val map = when (currentLayout) {
             LAYOUT_NATIONAL -> NATIONAL_MAP
             LAYOUT_BORNO -> BORNO_MAP
+            LAYOUT_PROBHAT -> PROBHAT_MAP
             else -> emptyMap()
         }
         val mapped = map[rawChar] ?: rawChar.toString()
