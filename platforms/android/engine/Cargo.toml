@@ -11,7 +11,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 riti = { path = "../../../vendor/rust/riti" }
-bongo-core = { path = "../../../vendor/rust/bongo-core" }
+bongo-core = { path = "../../common/rust" }
 libc = { path = "../../../vendor/rust/libc" }
 
 [profile.release]

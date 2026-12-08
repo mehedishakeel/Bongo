@@ -186,8 +186,8 @@ jobs:
       - name: Install Rust Android Targets & Build Native Engine
         run: |
           rustup default stable
-          cargo test --manifest-path vendor/rust/bongo-core/Cargo.toml
-          cargo test --manifest-path platforms/android/engine/Cargo.toml
+          (cd platforms/common/rust && cargo test)
+          (cd platforms/android/engine && cargo test --locked)
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           NDK_DIR="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n 1)}}"
           if [ -z "$NDK_DIR" ]; then
@@ -210,7 +210,7 @@ jobs:
             "x86_64-linux-android:x86_64"; do
             target="${pair%%:*}"
             abi="${pair##*:}"
-            cargo build --manifest-path platforms/android/engine/Cargo.toml --locked --release --target "$target"
+            (cd platforms/android/engine && cargo build --locked --release --target "$target")
             mkdir -p "platforms/android/app/src/main/jniLibs/$abi"
             cp "platforms/android/engine/target/$target/release/libbongo_engine.so" "platforms/android/app/src/main/jniLibs/$abi/libbongo_engine.so"
           done

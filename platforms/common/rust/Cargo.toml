@@ -6,4 +6,4 @@ license = "MPL-2.0"
 description = "Unified cross-platform Bongo phonetic and fixed-layout Rust core engine"
 
 [dependencies]
-riti = { path = "../riti" }
+riti = { path = "../../../vendor/rust/riti" }

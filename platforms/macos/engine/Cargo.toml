@@ -10,7 +10,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 riti = { path = "../../../vendor/rust/riti" }
-bongo-core = { path = "../../../vendor/rust/bongo-core" }
+bongo-core = { path = "../../common/rust" }
 
 [profile.release]
 opt-level = 3
