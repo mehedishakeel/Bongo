@@ -28,9 +28,13 @@ try:
         bijoy_to_unicode,
         bengali_number_to_words,
         lookup_emoji_keyword,
+        augment_candidates,
+        convert_probhat,
     )
 except ImportError:
     def lookup_emoji_keyword(word: str): return None
+    def augment_candidates(raw_buffer: str, candidates: list, limit: int = 9, layout: int = 0): return list(candidates or [])[:limit]
+    def convert_probhat(text: str): return text or ""
     def separate_padding(word: str):
         m1 = re.match(r"^([\-\]~!@#%&*()_=+[{}'\";<>\/?|.,:]+)", word or "")
         p = m1.group(1) if m1 else ""
@@ -274,7 +278,7 @@ def load_settings():
     config_dir = Path.home() / ".config" / "bongo"
     config_file = config_dir / "settings.json"
     defaults = {
-        "keyboard_layout": 0,   # 0: Avro Phonetic, 1: National (Bijoy), 2: Borno (SafeWorks)
+        "keyboard_layout": 0,   # 0: Avro Phonetic, 1: National (Bijoy), 2: Borno (SafeWorks), 3: Probhat
         "typing_mode": 0,       # 0: PhoneticFirst, 1: Smart, 2: PhoneticOnly
         "suggest_emoji": True,
         "candidate_count": 9,
@@ -556,6 +560,7 @@ class BongoEngine(BaseEngine):
 
         if self.engine_ptr and self.native and self.native.lib:
             try:
+                self.buffer += char_str
                 sugg_ptr = self.native.lib.bongo_engine_feed_char(self.engine_ptr, codepoint, modifier, cursor_idx)
                 log_msg(f"native feed_char returned sugg_ptr={sugg_ptr}, has_session={self.has_session()}")
                 if sugg_ptr:
@@ -578,7 +583,12 @@ class BongoEngine(BaseEngine):
 
         # Built-in Avro phonetic transliteration fallback
         self.buffer += char_str
-        self.candidates = self.phonetic_engine.get_candidates(self.buffer)[:self._candidate_count]
+        layout = int(self.settings.get("keyboard_layout", 0))
+        if layout == 3:
+            raw_cands = [convert_probhat(self.buffer)]
+        else:
+            raw_cands = self.phonetic_engine.get_candidates(self.buffer)
+        self.candidates = augment_candidates(self.buffer, raw_cands, limit=self._candidate_count, layout=layout)
         self.preedit_str = self.candidates[0] if self.candidates else self.buffer
         log_msg(f"feed_character fallback: buffer='{self.buffer}', preedit='{self.preedit_str}', candidates={self.candidates[:3]}")
 
@@ -597,6 +607,8 @@ class BongoEngine(BaseEngine):
     def handle_backspace(self):
         if self.engine_ptr and self.native and self.native.lib:
             try:
+                if self.buffer:
+                    self.buffer = self.buffer[:-1]
                 sugg_ptr = self.native.lib.bongo_engine_backspace(self.engine_ptr, False)
                 if sugg_ptr:
                     self.update_suggestions(sugg_ptr)
@@ -613,7 +625,9 @@ class BongoEngine(BaseEngine):
             if not self.buffer:
                 self.reset_session()
             else:
-                self.candidates = self.phonetic_engine.get_candidates(self.buffer)[:self._candidate_count]
+                layout = int(self.settings.get("keyboard_layout", 0))
+                raw_cands = [convert_probhat(self.buffer)] if layout == 3 else self.phonetic_engine.get_candidates(self.buffer)
+                self.candidates = augment_candidates(self.buffer, raw_cands, limit=self._candidate_count, layout=layout)
                 self.preedit_str = self.candidates[0] if self.candidates else self.buffer
                 if self.table is not None:
                     self.table.clear()
@@ -633,10 +647,13 @@ class BongoEngine(BaseEngine):
             if cand_ptr:
                 cand_str = ctypes.string_at(cand_ptr).decode('utf-8', errors='replace')
                 self.candidates.append(cand_str)
-                if self.table is not None:
-                    text = IBus.Text.new_from_string(cand_str)
-                    self.table.append_candidate(text)
                 self.native.lib.bongo_string_free(cand_ptr)
+
+        layout = int(self.settings.get("keyboard_layout", 0))
+        self.candidates = augment_candidates(self.buffer, self.candidates, limit=self._candidate_count, layout=layout)
+        if self.table is not None:
+            for cand_str in self.candidates:
+                self.table.append_candidate(IBus.Text.new_from_string(cand_str))
 
         preview_ptr = self.native.lib.bongo_suggestion_get_preview(sugg_ptr)
         if preview_ptr:

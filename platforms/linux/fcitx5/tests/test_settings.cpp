@@ -44,6 +44,8 @@ int main() {
                    "layout only", 1);
     expectSettings(bongo::parseSettings(R"({"keyboard_layout": 2})"), 0, true,
                    "borno layout", 2);
+    expectSettings(bongo::parseSettings(R"({"keyboard_layout": 3})"), 0, true,
+                   "probhat layout", 3);
     expectSettings(bongo::parseSettings(R"({"keyboard_layout": 5})"), 0, true,
                    "out of range layout", 0);
     expectSettings(bongo::parseSettings(R"({"typing_mode": 9})"), 0, true,

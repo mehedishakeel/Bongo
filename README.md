@@ -116,19 +116,7 @@ yay -S bongo-bin
 paru -S bongo-bin
 ```
 
-#### Option 3: AppImage (SteamOS, Bazzite, Fedora Silverblue, Immutable Distros)
-Download `Bongo-1.2.1-linux-x86_64.AppImage` (or `aarch64`) from [Releases](https://github.com/mehedishakeel/Bongo/releases/latest):
-```bash
-chmod +x Bongo-1.2.1-linux-x86_64.AppImage
-
-# Integrate Bongo IME and Settings into ~/.local (no root required!):
-./Bongo-1.2.1-linux-x86_64.AppImage --install-user
-
-# Launch Bongo Settings & Layout Viewer directly:
-./Bongo-1.2.1-linux-x86_64.AppImage
-```
-
-#### Option 4: Debian / Ubuntu package
+#### Option 3: Debian / Ubuntu package
 1. **Download**: Get `bongo_1.2.1_amd64.deb` (standard 64-bit PC) or `bongo_1.2.1_arm64.deb` (ARM64) from [Releases](https://github.com/mehedishakeel/Bongo/releases/latest).
 2. **Install**:
    ```bash
@@ -137,7 +125,7 @@ chmod +x Bongo-1.2.1-linux-x86_64.AppImage
    These packages use the same glibc 2.39+ floor (Ubuntu 24.04+, Debian 13+).
 3. **Activate**: Add **Bengali (Bongo)** under **Settings -> Keyboard -> Input Sources** (GNOME), or run `fcitx5-configtool` and add **Bongo** (KDE / Hyprland / Omarchy).
 
-#### Option 5: Build from source
+#### Option 4: Build from source
 For older distributions or development:
 ```bash
 sudo ./platforms/linux/scripts/install.sh
@@ -163,7 +151,7 @@ See [docs/WINDOWS-INSTALL.md](docs/WINDOWS-INSTALL.md) or [platforms/windows/REA
 3. **Activate**:
    - Open **Bongo Settings** from your app drawer.
    - Follow the 2-step setup: **Enable Bongo Keyboard** in System Settings, then **Select Bongo Keyboard** as your active input method.
-   - Open any app to type! Switch between English and Bangla via the Space key or Globe key, swipe left on Backspace to erase words, or glide on Spacebar for smooth cursor scrubbing.
+   - Open any app to type! Swipe Spacebar to switch across **Bongo ↔ National ↔ Borno ↔ English** (plus optional **Probhat**), use the **4-way Text Editor Pad**, **`3×4` Numpad**, **Floating / Split modes**, **Inline OTP/Autofill & Smart Clipboard Entities**, or **Material You** themes.
 
 See [platforms/android/README.md](platforms/android/README.md) for details.
 
@@ -189,8 +177,10 @@ Press <kbd>Space</kbd> to commit the highlighted word, or press number keys <kbd
 
 ## Key Features
 
-- **Pure Rust Engine**: High-performance, zero-latency phonetic transliteration powered by offline dictionary Trie structures.
-- **Privacy-First (On-Device)**: Your typing, vocabulary, and preferences never leave your device. No network calls, no analytics, and no telemetry.
+- **Shared Native Rust Core (`bongo-core`)**: High-performance, zero-latency transliteration powered by unified Rust/Trie engines across macOS, Windows, Linux, and Android NDK (`Avro Phonetic`, `National / Bijoy`, `Borno`, and `Probhat`).
+- **Privacy-First (100% On-Device)**: Your typing, vocabulary, clipboard entities, and preferences never leave your device. Zero `INTERNET` permission, zero analytics, and Incognito mode support.
+- **Smartphone Productivity (Android)**: `3×4` Numpad & Phone Pad, 4-way Text Editor & Selection Pad (`Select All`/`Cut`/`Copy`/`Paste`/`Undo`/`Redo`), Inline OTP/Autofill chips, Floating draggable keyboard, Landscape Split Thumb layout, Material You themes, and Bilingual (English / বাংলা) Settings UI.
+- **Offline English & Quick Tools**: Offline ~25k English/Banglish lexicon without auto-replace on Space, inline math evaluator (`=250+18%`), Bengali Number-to-Words, Bijoy ⇄ Unicode converter, and tap-to-re-edit word switching.
 - **Modern Candidate HUD**: Floating suggestion bar with tactile shortcut keys (`[1]`, `[2]`), arrow navigation, and high-contrast styling.
 - **3 Typing Modes**: Choose between *Phonetic first* (exact phonetic spelling by default), *Smart suggestions* (dictionary auto-selection), or *Phonetic only* (direct inline output).
 - **Native Linux Frontends**: IBus integration for GNOME and a native fcitx5 addon for KDE Plasma, Hyprland, Omarchy, and other fcitx5 desktops, both sharing the same Rust engine.

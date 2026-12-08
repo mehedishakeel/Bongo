@@ -175,6 +175,7 @@ final class BongoEngine {
         switch layout {
         case .national:     layoutName = "national"
         case .borno:        layoutName = "borno"
+        case .probhat:      layoutName = "probhat"
         case .avroPhonetic: layoutName = "avro_phonetic"
         }
         layoutName.withCString { ptr in
@@ -183,7 +184,7 @@ final class BongoEngine {
         userDir.withCString { ptr in
             _ = riti_config_set_user_dir(config, ptr)
         }
-        if layout == .national || layout == .borno {
+        if layout == .national || layout == .borno || layout == .probhat {
             riti_config_set_fixed_auto_vowel(config, true)
             riti_config_set_fixed_old_kar_order(config, true)
             riti_config_set_fixed_traditional_kar(config, true)

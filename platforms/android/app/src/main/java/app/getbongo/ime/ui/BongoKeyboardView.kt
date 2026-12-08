@@ -25,6 +25,15 @@ import android.widget.TextView
 import app.getbongo.ime.engine.FixedLayoutEngine
 import app.getbongo.ime.model.ThemePalette
 import app.getbongo.ime.model.UserPreferences
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.EXTENDED_LONG_PRESS_CHOICES
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.QUICK_EMAIL_CHOICES
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.QUICK_PUNCT_CHOICES
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.ROW1_HINTS_BN
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.ROW1_HINTS_EN
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.ROW2_HINTS
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.ROW3_HINTS
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.SYM2_HINTS
+import app.getbongo.ime.ui.KeyboardLayoutSpecs.SYM3_HINTS
 
 /** Key wrapper overriding [performClick] so TalkBack / Switch Access clicks succeed cleanly. */
 private class KeyFrameLayout(context: Context) : FrameLayout(context) {
@@ -203,30 +212,6 @@ class BongoKeyboardView @JvmOverloads constructor(
         object Tab : KeyAction()
         object Ctrl : KeyAction()
         object InsertNewline : KeyAction()
-    }
-
-    private companion object {
-        val ROW1_HINTS_EN = mapOf('q' to '1', 'w' to '2', 'e' to '3', 'r' to '4', 't' to '5', 'y' to '6', 'u' to '7', 'i' to '8', 'o' to '9', 'p' to '0')
-        val ROW1_HINTS_BN = mapOf('q' to '১', 'w' to '২', 'e' to '৩', 'r' to '৪', 't' to '৫', 'y' to '৬', 'u' to '৭', 'i' to '৮', 'o' to '৯', 'p' to '০')
-        val ROW2_HINTS = mapOf('a' to '@', 's' to '#', 'd' to '&', 'f' to '*', 'g' to '-', 'h' to '!', 'j' to '?', 'k' to '(', 'l' to ')')
-        val ROW3_HINTS = mapOf('z' to '"', 'b' to '\'', 'n' to ':', 'm' to '/')
-        val SYM2_HINTS = mapOf('৳' to '$', '*' to '★', '-' to '_', '(' to '<', ')' to '>', '/' to '\\')
-        val SYM3_HINTS = mapOf(':' to 'ঁ')
-        val QUICK_PUNCT_CHOICES = listOf("?", "!", ",", ";", ":", "'", "\"", "-", "/", "…")
-        val QUICK_EMAIL_CHOICES = listOf("@gmail.com", "@yahoo.com", "@outlook.com", ".com", ".net", ".org", ".edu.bd")
-        val EXTENDED_LONG_PRESS_CHOICES = mapOf(
-            "1" to listOf("1", "½", "⅓", "¼", "⅛", "¹"),
-            "2" to listOf("2", "⅔", "²"),
-            "3" to listOf("3", "¾", "⅜", "³"),
-            "4" to listOf("4", "⁴"),
-            "0" to listOf("0", "°", "∅", "⁰"),
-            "৳" to listOf("৳", "$", "€", "£", "¥", "₹", "¢"),
-            "$" to listOf("$", "৳", "€", "£", "¥", "₹", "¢"),
-            "=" to listOf("=", "≠", "≈", "≤", "≥"),
-            "+" to listOf("+", "±", "×", "÷"),
-            "-" to listOf("-", "–", "—", "_"),
-            "*" to listOf("*", "★", "•", "×")
-        )
     }
 
     init {
@@ -801,109 +786,39 @@ class BongoKeyboardView @JvmOverloads constructor(
     }
 
     private fun buildNumpadKeyboard() {
-        val useBn = !isPhoneNumpad && userPrefs.bengaliDigits && isBangla
-        val d1 = if (useBn) "১" else "1"
-        val d2 = if (useBn) "২" else "2"
-        val d3 = if (useBn) "৩" else "3"
-        val d4 = if (useBn) "৪" else "4"
-        val d5 = if (useBn) "৫" else "5"
-        val d6 = if (useBn) "৬" else "6"
-        val d7 = if (useBn) "৭" else "7"
-        val d8 = if (useBn) "৮" else "8"
-        val d9 = if (useBn) "৯" else "9"
-        val d0 = if (useBn) "০" else "0"
-
-        addRow(listOf("+", d1, d2, d3, "BACKSPACE"), hasSideSpacers = false, isNumberRow = false)
-        addRow(listOf("-", d4, d5, d6, if (isPhoneNumpad) "(" else "SPACE"), hasSideSpacers = false, isNumberRow = false)
-        addRow(listOf("*", d7, d8, d9, if (isPhoneNumpad) ")" else "#"), hasSideSpacers = false, isNumberRow = false)
-        addRow(listOf("ABC", if (isPhoneNumpad) "*" else ",", d0, ".", "ACTION"), hasSideSpacers = false, isNumberRow = false)
+        for (row in KeyboardLayoutSpecs.numpadRows(isPhoneNumpad, userPrefs.bengaliDigits, isBangla)) {
+            addRow(row, hasSideSpacers = false, isNumberRow = false)
+        }
     }
 
     private fun buildDevKeyboard() {
-        val r1 = listOf("{", "}", "[", "]", "(", ")", "<", ">", "=", "!=")
-        addRow(r1, hasSideSpacers = false, isNumberRow = false)
-
-        val r2 = listOf("=>", "->", "&&", "||", "==", "===", "!", "&", "|", "^")
-        addRow(r2, hasSideSpacers = false, isNumberRow = false)
-
-        val r3 = listOf("TAB", ";", ":", "`", "~", "$", "\\", "/", "BACKSPACE")
-        addRow(r3, hasSideSpacers = false, isNumberRow = false)
-
-        val r4 = listOf("ABC", "\"", "'", "SPACE", "_", "ACTION")
-        addRow(r4, hasSideSpacers = false, isNumberRow = false)
+        for (row in KeyboardLayoutSpecs.devRows()) {
+            addRow(row, hasSideSpacers = false, isNumberRow = false)
+        }
     }
 
     private fun buildLetterKeyboard() {
         // Optional 5th row: Number Row on top (always on for tablets, or if enabled in settings/password fields)
         if (userPrefs.showNumberRow || isAutoNumberRow || isTablet) {
-            val numRow = if (userPrefs.bengaliDigits && isBangla) {
-                listOf("১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০")
-            } else {
-                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
-            }
-            addRow(numRow, hasSideSpacers = false, isNumberRow = true)
+            addRow(KeyboardLayoutSpecs.numberRow(userPrefs.bengaliDigits, isBangla), hasSideSpacers = false, isNumberRow = true)
         }
 
-        // Row 1: 10 keys (q to p)
-        val r1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
-        addRow(r1, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 2: 9 keys (a to l, centered with side spacers)
-        val r2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l")
-        addRow(r2, hasSideSpacers = true, isNumberRow = false)
-
-        // Row 3: Shift + 7 letters + Backspace
-        val r3 = listOf("SHIFT", "z", "x", "c", "v", "b", "n", "m", "BACKSPACE")
-        addRow(r3, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 4: ?123, Emoji, contextual comma/slash/at, space, period/dari, action
-        val commaOrContextKey = when {
-            isUriInput -> "/"
-            isEmailInput -> "@"
-            else -> ","
-        }
-        val r4 = listOf("?123", "EMOJI", commaOrContextKey, "SPACE", if (isBangla) "।" else ".", "ACTION")
-        addRow(r4, hasSideSpacers = false, isNumberRow = false)
+        addRow(KeyboardLayoutSpecs.LETTER_ROW_1, hasSideSpacers = false, isNumberRow = false)
+        addRow(KeyboardLayoutSpecs.LETTER_ROW_2, hasSideSpacers = true, isNumberRow = false)
+        addRow(KeyboardLayoutSpecs.LETTER_ROW_3, hasSideSpacers = false, isNumberRow = false)
+        addRow(KeyboardLayoutSpecs.letterBottomRow(isUriInput, isEmailInput, isBangla), hasSideSpacers = false, isNumberRow = false)
     }
 
     private fun buildSymbolsKeyboard() {
-        // Row 1: 10 digits
-        val r1 = if (isBangla) {
-            listOf("১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০")
-        } else {
-            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        for (row in KeyboardLayoutSpecs.symbolRows(isBangla)) {
+            addRow(row, hasSideSpacers = false, isNumberRow = false)
         }
-        addRow(r1, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 2: 10 symbols
-        val r2 = listOf("@", "#", "৳", "%", "&", "*", "-", "+", "(", ")")
-        addRow(r2, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 3: =\\< + 7 symbols + Backspace
-        val r3 = listOf("=\\<", "!", "\"", "'", ":", ";", "/", "?", "BACKSPACE")
-        addRow(r3, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 4: ABC, 1234 numpad, comma, space, period/dari, action
-        val r4 = listOf("ABC", "NUMPAD", ",", "SPACE", if (isBangla) "।" else ".", "ACTION")
-        addRow(r4, hasSideSpacers = false, isNumberRow = false)
     }
 
     private fun buildShiftedSymbolsKeyboard() {
-        // Row 1: Math & currency symbols
-        val r1 = listOf("~", "`", "|", "৲", "√", "π", "÷", "×", "{", "}")
-        addRow(r1, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 2: Tab, currency, brackets
-        val r2 = listOf("TAB", "£", "$", "%", "^", "°", "_", "=", "[", "]")
-        addRow(r2, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 3: ?123, symbols, Backspace
-        val r3 = listOf("?123", "↕", "®", "©", "™", "\\", "<", ">", "BACKSPACE")
-        addRow(r3, hasSideSpacers = false, isNumberRow = false)
-
-        // Row 4: ABC, 1234 numpad, comma, space, period/dari, action
-        val r4 = listOf("ABC", "NUMPAD", ",", "SPACE", if (isBangla) "।" else ".", "ACTION")
-        addRow(r4, hasSideSpacers = false, isNumberRow = false)
+        for (row in KeyboardLayoutSpecs.shiftedSymbolRows(isBangla)) {
+            addRow(row, hasSideSpacers = false, isNumberRow = false)
+        }
     }
 
     private fun addRow(keys: List<String>, hasSideSpacers: Boolean, isNumberRow: Boolean) {

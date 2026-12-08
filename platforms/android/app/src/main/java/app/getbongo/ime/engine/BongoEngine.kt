@@ -1,5 +1,6 @@
 package app.getbongo.ime.engine
 
+import android.content.Context
 import android.util.Log
 
 /**
@@ -48,8 +49,9 @@ class BongoEngine {
         }
     }
 
-    fun warmUp() {
-        fallbackEngine.warmUp()
+    fun warmUp(context: Context? = null) {
+        fallbackEngine.warmUp(context)
+        EnglishLexicon.warmUp(context)
     }
 
     fun getCandidatesForWord(roman: String): List<String> {

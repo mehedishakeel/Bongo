@@ -1,0 +1,9 @@
+[package]
+name = "bongo-core"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Unified cross-platform Bongo phonetic and fixed-layout Rust core engine"
+
+[dependencies]
+riti = { path = "../riti" }

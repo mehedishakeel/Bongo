@@ -32,9 +32,13 @@ try:
         bijoy_to_unicode,
         bengali_number_to_words,
         lookup_emoji_keyword,
+        augment_candidates,
+        convert_probhat,
     )
 except ImportError:
     def lookup_emoji_keyword(word: str): return None
+    def augment_candidates(raw_buffer: str, candidates: list, limit: int = 9, layout: int = 0): return list(candidates or [])[:limit]
+    def convert_probhat(text: str): return text or ""
     def separate_padding(word: str):
         m1 = re.match(r"^([\-\]~!@#%&*()_=+[{}'\";<>\/?|.,:]+)", word or "")
         p = m1.group(1) if m1 else ""
@@ -1602,7 +1606,9 @@ class BongoWindowsService:
 
         # Built-in Avro phonetic transliteration
         max_c = max(3, min(9, int(self.settings.get("candidate_count", 9))))
-        self.candidates = self.phonetic_engine.get_candidates(self.buffer)[:max_c]
+        layout = int(self.settings.get("keyboard_layout", 0))
+        raw_cands = [convert_probhat(self.buffer)] if layout == 3 else self.phonetic_engine.get_candidates(self.buffer)
+        self.candidates = augment_candidates(self.buffer, raw_cands, limit=max_c, layout=layout)
         self.preedit_str = self.candidates[0] if self.candidates else self.buffer
         self._sync_inline_text()
         if self.settings.get("typing_mode", 0) != 2 and self.candidates:
@@ -1624,6 +1630,8 @@ class BongoWindowsService:
                 c_str = ctypes.string_at(c_ptr).decode("utf-8", errors="replace")
                 self.candidates.append(c_str)
                 self.native.lib.bongo_string_free(c_ptr)
+        layout = int(self.settings.get("keyboard_layout", 0))
+        self.candidates = augment_candidates(self.buffer, self.candidates, limit=max_c, layout=layout)
 
         p_ptr = self.native.lib.bongo_suggestion_get_preview(sugg_ptr)
         if p_ptr:
@@ -1660,7 +1668,9 @@ class BongoWindowsService:
                 self.clear_session()
             else:
                 max_c = max(3, min(9, int(self.settings.get("candidate_count", 9))))
-                self.candidates = self.phonetic_engine.get_candidates(self.buffer)[:max_c]
+                layout = int(self.settings.get("keyboard_layout", 0))
+                raw_cands = [convert_probhat(self.buffer)] if layout == 3 else self.phonetic_engine.get_candidates(self.buffer)
+                self.candidates = augment_candidates(self.buffer, raw_cands, limit=max_c, layout=layout)
                 self.preedit_str = self.candidates[0] if self.candidates else self.buffer
                 self._sync_inline_text()
                 if self.settings.get("typing_mode", 0) != 2 and self.candidates:

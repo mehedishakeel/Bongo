@@ -1,5 +1,6 @@
 import Cocoa
 import CoreText
+import UniformTypeIdentifiers
 import WebKit
 import ServiceManagement
 
@@ -1307,6 +1308,8 @@ class SettingsView: NSView {
              "Standard Bangladesh BDS 1738:2004 layout: fixed keymap (e.g. j -> ক, d+j -> কি, g -> ্).", false),
             (.borno, "Borno (বর্ণ)",
              "SafeWorks Bornona layout: intuitive fixed keymap (e.g. k -> ক, K -> খ, h -> ্).", false),
+            (.probhat, "Probhat (প্রভাত)",
+             "Popular Probhat fixed Bengali layout (e.g. k -> ক, K -> খ, a -> া).", false),
         ]
 
         let layoutCardStack = NSStackView()
@@ -2029,7 +2032,7 @@ final class ShortcutsView: NSView {
     @objc private func exportClicked() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "bongo_shortcuts.json"
-        panel.allowedFileTypes = ["json"]
+        panel.allowedContentTypes = [.json]
         if panel.runModal() == .OK, let url = panel.url {
             if let data = try? JSONSerialization.data(withJSONObject: shortcuts, options: [.prettyPrinted, .sortedKeys]) {
                 try? data.write(to: url)
@@ -2039,7 +2042,7 @@ final class ShortcutsView: NSView {
 
     @objc private func importClicked() {
         let panel = NSOpenPanel()
-        panel.allowedFileTypes = ["json"]
+        panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
             if let data = try? Data(contentsOf: url),

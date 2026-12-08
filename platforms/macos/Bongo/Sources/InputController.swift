@@ -25,6 +25,7 @@ class BongoInputController: IMKInputController {
         case avroPhonetic = "avroPhonetic"
         case national = "national"
         case borno = "borno"
+        case probhat = "probhat"
     }
 
     /// UserDefaults key holding the raw value of the current `TypingMode`.
@@ -761,6 +762,11 @@ class BongoInputController: IMKInputController {
         bornoItem.state = (currentLayout == .borno) ? .on : .off
         menu.addItem(bornoItem)
 
+        let probhatItem = NSMenuItem(title: "Probhat (প্রভাত)", action: #selector(menuSelectProbhatLayout), keyEquivalent: "")
+        probhatItem.target = self
+        probhatItem.state = (currentLayout == .probhat) ? .on : .off
+        menu.addItem(probhatItem)
+
         menu.addItem(NSMenuItem.separator())
 
         let currentMode = Self.currentTypingMode()
@@ -822,6 +828,11 @@ class BongoInputController: IMKInputController {
 
     @objc private func menuSelectBornoLayout() {
         UserDefaults.standard.set(KeyboardLayout.borno.rawValue, forKey: Self.keyboardLayoutKey)
+        NotificationCenter.default.post(name: .bongoKeyboardLayoutChanged, object: nil)
+    }
+
+    @objc private func menuSelectProbhatLayout() {
+        UserDefaults.standard.set(KeyboardLayout.probhat.rawValue, forKey: Self.keyboardLayoutKey)
         NotificationCenter.default.post(name: .bongoKeyboardLayoutChanged, object: nil)
     }
 

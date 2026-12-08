@@ -516,8 +516,9 @@ class DistributionTests(unittest.TestCase):
 
         # 5. Slash and Backslash key handling verification
         keyboard_kt = (android_dir / 'app/src/main/java/app/getbongo/ime/ui/BongoKeyboardView.kt').read_text(encoding='utf-8')
+        layout_specs_kt = (android_dir / 'app/src/main/java/app/getbongo/ime/ui/KeyboardLayoutSpecs.kt').read_text(encoding='utf-8')
         self.assertIn('"/" -> \'/\'', keyboard_kt)
-        self.assertIn("'/' to '" + chr(92) + chr(92) + "'", keyboard_kt)
+        self.assertIn("'/' to '" + chr(92) + chr(92) + "'", keyboard_kt + '\n' + layout_specs_kt)
         self.assertNotIn('",", "/" -> if (isUriInput)', keyboard_kt)
         self.assertIn("SwitchInputMode", keyboard_kt)
 
@@ -536,8 +537,11 @@ class DistributionTests(unittest.TestCase):
         self.assertIn('customShortcuts[lower]', engine_kt)
 
         settings_kt = (android_dir / 'app/src/main/java/app/getbongo/ime/ui/SettingsActivity.kt').read_text(encoding='utf-8')
-        self.assertIn("SHORTCUTS & TEXT EXPANSION", settings_kt)
-        self.assertIn("LINGUISTIC TOOLS", settings_kt)
+        strings_xml_en = (android_dir / 'app/src/main/res/values/strings.xml').read_text(encoding='utf-8')
+        self.assertIn("section_shortcuts", settings_kt)
+        self.assertIn("SHORTCUTS &amp; TEXT EXPANSION", strings_xml_en)
+        self.assertIn("section_tools", settings_kt)
+        self.assertIn("LINGUISTIC TOOLS", strings_xml_en)
         self.assertIn("BengaliNumberToWords", settings_kt)
 
         # 6. Gradle build infrastructure & launcher assets

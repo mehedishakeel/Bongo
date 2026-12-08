@@ -26,9 +26,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "bongo-core"
+version = "0.1.0"
+dependencies = [
+ "riti",
+]
+
+[[package]]
 name = "bongo-engine-windows"
 version = "0.1.0"
 dependencies = [
+ "bongo-core",
  "riti",
 ]
 

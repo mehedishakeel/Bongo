@@ -19,8 +19,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
+import androidx.appcompat.widget.SwitchCompat
 import app.getbongo.ime.R
 import app.getbongo.ime.engine.BongoNative
 import app.getbongo.ime.model.UserPreferences
@@ -76,7 +76,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
         }
         val appTitle = TextView(this).apply {
-            text = "Bongo"
+            text = getString(R.string.app_name)
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -87,7 +87,7 @@ class SettingsActivity : Activity() {
             "1.2.1"
         }
         val versionTag = TextView(this).apply {
-            text = "Bengali Phonetic Keyboard • v$verName"
+            text = getString(R.string.settings_subtitle_fmt, verName)
             textSize = 12f
             setTextColor(Color.parseColor("#8e8e93"))
         }
@@ -106,11 +106,11 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Appearance Card ---
-        container.addView(createSectionHeader("APPEARANCE"))
+        container.addView(createSectionHeader(getString(R.string.section_appearance)))
         val appearanceCard = createGroupCard()
 
         // Theme Selector
-        appearanceCard.addView(createSettingTitle("Theme", "Visual appearance of keyboard"))
+        appearanceCard.addView(createSettingTitle(getString(R.string.setting_theme_title), getString(R.string.setting_theme_sub)))
         val themeScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
         }
@@ -119,14 +119,14 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(8), 0, dp(14))
         }
         val themeOptions = listOf(
-            "auto" to "System Auto",
-            "dynamic" to "Material You",
-            "midnight" to "Midnight",
-            "oled" to "OLED Black",
-            "light" to "Light",
-            "emerald" to "Emerald",
-            "crimson" to "Crimson",
-            "nord" to "Nord"
+            "auto" to getString(R.string.theme_auto),
+            "dynamic" to getString(R.string.theme_dynamic),
+            "midnight" to getString(R.string.theme_midnight),
+            "oled" to getString(R.string.theme_oled),
+            "light" to getString(R.string.theme_light),
+            "emerald" to getString(R.string.theme_emerald),
+            "crimson" to getString(R.string.theme_crimson),
+            "nord" to getString(R.string.theme_nord)
         )
         val themeButtons = mutableListOf<Button>()
 
@@ -160,20 +160,24 @@ class SettingsActivity : Activity() {
 
         // Key Borders Toggle
         appearanceCard.addView(createSwitchRow(
-            "Key Borders",
-            "Draw distinct borders around each keyboard key",
+            getString(R.string.setting_key_borders_title),
+            getString(R.string.setting_key_borders_sub),
             userPrefs.showKeyBorders
         ) { userPrefs.showKeyBorders = it })
         appearanceCard.addView(createDivider())
 
         // One-Handed Mode Selector
-        appearanceCard.addView(createSettingTitle("One-Handed Mode", "Align keyboard for one-handed thumb typing"))
+        appearanceCard.addView(createSettingTitle(getString(R.string.setting_one_handed_title), getString(R.string.setting_one_handed_sub)))
         val oneHandedRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             weightSum = 3f
             setPadding(0, dp(8), 0, dp(14))
         }
-        val oneHandedOptions = listOf("none" to "Full Width", "left" to "Left Hand", "right" to "Right Hand")
+        val oneHandedOptions = listOf(
+            "none" to getString(R.string.one_handed_none),
+            "left" to getString(R.string.one_handed_left),
+            "right" to getString(R.string.one_handed_right)
+        )
         val oneHandedButtons = mutableListOf<Button>()
         oneHandedOptions.forEach { (mode, label) ->
             val isSelected = userPrefs.oneHandedMode == mode
@@ -202,13 +206,17 @@ class SettingsActivity : Activity() {
         appearanceCard.addView(createDivider())
 
         // Keyboard Height Selector
-        appearanceCard.addView(createSettingTitle("Keyboard Height", "Vertical size on screen"))
+        appearanceCard.addView(createSettingTitle(getString(R.string.setting_height_title), getString(R.string.setting_height_sub)))
         val heightRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             weightSum = 3f
             setPadding(0, dp(8), 0, dp(14))
         }
-        val heightOptions = listOf(250 to "Compact", 270 to "Standard", 295 to "Tall")
+        val heightOptions = listOf(
+            250 to getString(R.string.height_compact),
+            270 to getString(R.string.height_standard),
+            295 to getString(R.string.height_tall)
+        )
         val heightButtons = mutableListOf<Button>()
 
         heightOptions.forEach { (h, label) ->
@@ -239,22 +247,22 @@ class SettingsActivity : Activity() {
 
         // Top Number Row Toggle
         appearanceCard.addView(createSwitchRow(
-            "Permanent Number Row",
-            "Show digits (1-0 / ১-০) directly above letters",
+            getString(R.string.setting_number_row_title),
+            getString(R.string.setting_number_row_sub),
             userPrefs.showNumberRow
         ) { userPrefs.showNumberRow = it })
         appearanceCard.addView(createDivider())
 
         appearanceCard.addView(createSwitchRow(
-            "Split Thumb Keyboard",
-            "Split keys around a center gap in landscape & tablet mode",
+            getString(R.string.setting_split_title),
+            getString(R.string.setting_split_sub),
             userPrefs.splitKeyboard
         ) { userPrefs.splitKeyboard = it })
         appearanceCard.addView(createDivider())
 
         appearanceCard.addView(createSwitchRow(
-            "Floating Keyboard",
-            "Undock and drag a compact floating keyboard anywhere on screen",
+            getString(R.string.setting_floating_title),
+            getString(R.string.setting_floating_sub),
             userPrefs.floatingMode
         ) { userPrefs.floatingMode = it })
 
@@ -262,16 +270,16 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Keyboard Layout Card ---
-        container.addView(createSectionHeader("KEYBOARD LAYOUT"))
+        container.addView(createSectionHeader(getString(R.string.section_layout)))
         val layoutCard = createGroupCard()
 
-        layoutCard.addView(createSettingTitle("Default Layout", "Choose your preferred Bengali typing method"))
+        layoutCard.addView(createSettingTitle(getString(R.string.setting_default_layout_title), getString(R.string.setting_default_layout_sub)))
 
         val layoutOptions = listOf(
-            Triple(0, "Avro Phonetic", "Standard phonetic typing (e.g. ami ➔ আমি)"),
-            Triple(1, "National / Bijoy", "Traditional fixed Bijoy & National layout"),
-            Triple(2, "Borno", "Alternative phonetic scheme"),
-            Triple(3, "Probhat", "Classic fixed Probhat layout (e.g. k+i ➔ কি)")
+            Triple(0, getString(R.string.layout_avro_name), getString(R.string.layout_avro_desc)),
+            Triple(1, getString(R.string.layout_national_name), getString(R.string.layout_national_desc)),
+            Triple(2, getString(R.string.layout_borno_name), getString(R.string.layout_borno_desc)),
+            Triple(3, getString(R.string.layout_probhat_name), getString(R.string.layout_probhat_desc))
         )
 
         val layoutTitleViews = mutableListOf<TextView>()
@@ -320,7 +328,7 @@ class SettingsActivity : Activity() {
                 setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#71717a"))
                 background = createPillBackground(isSelected)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
-                text = if (isSelected) "Active ✓" else "Select"
+                text = getString(if (isSelected) R.string.pill_active else R.string.pill_select)
             }
 
             row.addView(textCol)
@@ -334,7 +342,7 @@ class SettingsActivity : Activity() {
                     layoutIndicatorViews[idx].apply {
                         setTextColor(if (sel) Color.WHITE else Color.parseColor("#71717a"))
                         background = createPillBackground(sel)
-                        text = if (sel) "Active ✓" else "Select"
+                        text = getString(if (sel) R.string.pill_active else R.string.pill_select)
                     }
                 }
             }
@@ -346,8 +354,8 @@ class SettingsActivity : Activity() {
 
         layoutCard.addView(createDivider())
         layoutCard.addView(createSwitchRow(
-            "Include Probhat in Spacebar Cycle",
-            "Swipe spacebar through Probhat alongside Bongo, National, Borno & English",
+            getString(R.string.setting_probhat_cycle_title),
+            getString(R.string.setting_probhat_cycle_sub),
             userPrefs.enableProbhatLayout
         ) { userPrefs.enableProbhatLayout = it })
 
@@ -355,54 +363,54 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Typing & Gestures Card ---
-        container.addView(createSectionHeader("TYPING & GESTURES"))
+        container.addView(createSectionHeader(getString(R.string.section_gestures)))
         val gesturesCard = createGroupCard()
 
         gesturesCard.addView(createSwitchRow(
-            "Key Popup Preview",
-            "Magnify key bubble above finger on touch",
+            getString(R.string.setting_popup_title),
+            getString(R.string.setting_popup_sub),
             userPrefs.keyPopupPreview
         ) { userPrefs.keyPopupPreview = it })
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Spacebar Trackpad Scrubbing",
-            "Drag spacebar to move cursor (disables spacebar swipe-to-switch)",
+            getString(R.string.setting_scrubbing_title),
+            getString(R.string.setting_scrubbing_sub),
             userPrefs.cursorScrubbing
         ) { userPrefs.cursorScrubbing = it })
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Swipe Backspace to Delete",
-            "Slide left from backspace to delete entire words",
+            getString(R.string.setting_swipe_delete_title),
+            getString(R.string.setting_swipe_delete_sub),
             userPrefs.swipeDeleteWords
         ) { userPrefs.swipeDeleteWords = it })
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Double-tap Space for Dari",
-            "Quickly double-tap space to insert । (or . in English)",
+            getString(R.string.setting_double_space_title),
+            getString(R.string.setting_double_space_sub),
             userPrefs.doubleSpacePeriod
         ) { userPrefs.doubleSpacePeriod = it })
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Long-Press Letter Hints",
-            "Hold down letters for symbols and digits",
+            getString(R.string.setting_long_press_title),
+            getString(R.string.setting_long_press_sub),
             userPrefs.longPressSymbols
         ) { userPrefs.longPressSymbols = it })
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Quick Punctuation Menu",
-            "Long-press '.' or '।' for ?, !, ;, :, and quotes",
+            getString(R.string.setting_quick_punct_title),
+            getString(R.string.setting_quick_punct_sub),
             userPrefs.quickPunctuationPopup
         ) { userPrefs.quickPunctuationPopup = it })
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Auto-Space After Punctuation",
-            "Automatically insert space after comma, period, '?', '!'",
+            getString(R.string.setting_auto_space_title),
+            getString(R.string.setting_auto_space_sub),
             userPrefs.autoSpaceAfterPunctuation
         ) { userPrefs.autoSpaceAfterPunctuation = it })
         gesturesCard.addView(createDivider())
@@ -412,12 +420,16 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(12))
         }
-        lpDelayRow.addView(createSettingTitle("Long-Press Delay", "Hold time before alternate popup").apply {
+        lpDelayRow.addView(createSettingTitle(getString(R.string.setting_lp_delay_title), getString(R.string.setting_lp_delay_sub)).apply {
             setPadding(0, 0, dp(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         val lpChipsLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val lpDelays = listOf("Fast" to 240, "Normal" to 380, "Slow" to 520)
+        val lpDelays = listOf(
+            getString(R.string.delay_fast) to 240,
+            getString(R.string.delay_normal) to 380,
+            getString(R.string.delay_slow) to 520
+        )
         fun refreshLpDelayChips() {
             lpChipsLayout.removeAllViews()
             for ((label, ms) in lpDelays) {
@@ -450,15 +462,15 @@ class SettingsActivity : Activity() {
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Auto-Capitalization (English)",
-            "Automatically shift at sentence start and after '.', '!', '?'",
+            getString(R.string.setting_auto_cap_title),
+            getString(R.string.setting_auto_cap_sub),
             userPrefs.autoCapitalization
         ) { userPrefs.autoCapitalization = it })
         gesturesCard.addView(createDivider())
 
         gesturesCard.addView(createSwitchRow(
-            "Bengali Numerals (১, ২, ৩)",
-            "Use Bengali digits instead of English numerals",
+            getString(R.string.setting_bn_digits_title),
+            getString(R.string.setting_bn_digits_sub),
             userPrefs.bengaliDigits
         ) { userPrefs.bengaliDigits = it })
         gesturesCard.addView(createDivider())
@@ -468,7 +480,7 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(12))
         }
-        candCountRow.addView(createSettingTitle("Suggestion Count", "Max candidates shown in top strip").apply {
+        candCountRow.addView(createSettingTitle(getString(R.string.setting_cand_count_title), getString(R.string.setting_cand_count_sub)).apply {
             setPadding(0, 0, dp(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
@@ -510,12 +522,12 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Feedback Card ---
-        container.addView(createSectionHeader("FEEDBACK"))
+        container.addView(createSectionHeader(getString(R.string.section_feedback)))
         val feedbackCard = createGroupCard()
 
         feedbackCard.addView(createSwitchRow(
-            "Haptic Vibration",
-            "Tactile click vibration on keypress",
+            getString(R.string.setting_haptic_title),
+            getString(R.string.setting_haptic_sub),
             userPrefs.hapticFeedback
         ) { userPrefs.hapticFeedback = it })
 
@@ -525,7 +537,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(12))
         }
         val intensityLabel = TextView(this).apply {
-            text = "Vibration Intensity"
+            text = getString(R.string.setting_vibration_intensity)
             textSize = 14.5f
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -535,7 +547,11 @@ class SettingsActivity : Activity() {
         val chipsLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val intensities = listOf("Subtle" to 15, "Normal" to 25, "Strong" to 45)
+        val intensities = listOf(
+            getString(R.string.intensity_subtle) to 15,
+            getString(R.string.intensity_normal) to 25,
+            getString(R.string.intensity_strong) to 45
+        )
         fun refreshIntensityChips() {
             chipsLayout.removeAllViews()
             for ((label, ms) in intensities) {
@@ -577,8 +593,8 @@ class SettingsActivity : Activity() {
         feedbackCard.addView(createDivider())
 
         feedbackCard.addView(createSwitchRow(
-            "Sound Effects",
-            "Audio mechanical keyclick on tap",
+            getString(R.string.setting_sound_title),
+            getString(R.string.setting_sound_sub),
             userPrefs.soundFeedback
         ) { userPrefs.soundFeedback = it })
 
@@ -586,9 +602,9 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Shortcuts & User Dictionary Card ---
-        container.addView(createSectionHeader("⚡ SHORTCUTS & TEXT EXPANSION"))
+        container.addView(createSectionHeader(getString(R.string.section_shortcuts)))
         val shortcutsCard = createGroupCard()
-        shortcutsCard.addView(createSettingTitle("Custom Text Shortcuts", "Type shortcut abbreviations to expand into full Bengali phrases"))
+        shortcutsCard.addView(createSettingTitle(getString(R.string.setting_shortcuts_title), getString(R.string.setting_shortcuts_sub)))
 
         val userDict = app.getbongo.ime.model.UserDictionaryManager(this)
         val shortcutsListContainer = LinearLayout(this).apply {
@@ -600,7 +616,7 @@ class SettingsActivity : Activity() {
             val shortcuts = userDict.getShortcuts()
             if (shortcuts.isEmpty()) {
                 val emptyTv = TextView(this).apply {
-                    text = "No custom shortcuts yet. Add one below or load starter presets!"
+                    text = getString(R.string.shortcuts_empty)
                     textSize = 12f
                     setTextColor(Color.parseColor("#71717a"))
                     setPadding(0, dp(6), 0, dp(10))
@@ -677,7 +693,7 @@ class SettingsActivity : Activity() {
         }
 
         val shortcutInput = EditText(this).apply {
-            hint = "Shortcut (e.g. fb)"
+            hint = getString(R.string.shortcut_key_hint)
             setHintTextColor(Color.parseColor("#71717a"))
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -693,7 +709,7 @@ class SettingsActivity : Activity() {
         }
 
         val expansionInput = EditText(this).apply {
-            hint = "Phrase (e.g. ফেসবুক)"
+            hint = getString(R.string.shortcut_val_hint)
             setHintTextColor(Color.parseColor("#71717a"))
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -709,7 +725,7 @@ class SettingsActivity : Activity() {
         }
 
         val addBtn = Button(this).apply {
-            text = "Add"
+            text = getString(R.string.btn_add)
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -740,7 +756,7 @@ class SettingsActivity : Activity() {
         }
 
         val presetsBtn = Button(this).apply {
-            text = "Load Starter Presets"
+            text = getString(R.string.btn_load_presets)
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -759,7 +775,7 @@ class SettingsActivity : Activity() {
         }
 
         val exportBtn = Button(this).apply {
-            text = "Copy JSON"
+            text = getString(R.string.btn_copy_json)
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#9ca3af"))
@@ -775,12 +791,12 @@ class SettingsActivity : Activity() {
                 val json = userDict.exportToJson()
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("Bongo Shortcuts", json))
-                android.widget.Toast.makeText(this@SettingsActivity, "Shortcuts JSON copied to clipboard!", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@SettingsActivity, getString(R.string.toast_shortcuts_copied), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
 
         val resetMemoryBtn = Button(this).apply {
-            text = "Reset Learned Words"
+            text = getString(R.string.btn_reset_learned)
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#f87171"))
@@ -794,7 +810,7 @@ class SettingsActivity : Activity() {
             }
             setOnClickListener {
                 userPrefs.clearLearnedSelections()
-                android.widget.Toast.makeText(this@SettingsActivity, "Learned vocabulary memory reset!", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@SettingsActivity, getString(R.string.toast_learned_reset), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -808,7 +824,7 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(4), 0, dp(4))
         }
         val importFileBtn = Button(this).apply {
-            text = "Import JSON File"
+            text = getString(R.string.btn_import_json)
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -832,7 +848,7 @@ class SettingsActivity : Activity() {
             }
         }
         val exportFileBtn = Button(this).apply {
-            text = "Save JSON File"
+            text = getString(R.string.btn_export_json)
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -866,12 +882,12 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Linguistic Tools Card ---
-        container.addView(createSectionHeader("LINGUISTIC TOOLS"))
+        container.addView(createSectionHeader(getString(R.string.section_tools)))
         val toolsCard = createGroupCard()
-        toolsCard.addView(createSettingTitle("Number to Bengali Words Converter", "Convert digits (1250 / ১২৫০) into full spoken Bengali text"))
+        toolsCard.addView(createSettingTitle(getString(R.string.setting_num_conv_title), getString(R.string.setting_num_conv_sub)))
 
         val numInput = EditText(this).apply {
-            hint = "Enter number (e.g. 1250 or ১২৫০)"
+            hint = getString(R.string.num_conv_hint)
             setHintTextColor(Color.parseColor("#71717a"))
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -906,7 +922,7 @@ class SettingsActivity : Activity() {
         }
 
         val resultText = TextView(this).apply {
-            text = "এক হাজার দুইশত পঞ্চাশ"
+            text = getString(R.string.num_conv_default)
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#34d399"))
@@ -914,7 +930,7 @@ class SettingsActivity : Activity() {
         }
 
         val copyResultBtn = TextView(this).apply {
-            text = "📋 Copy"
+            text = getString(R.string.btn_copy)
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#818cf8"))
@@ -930,7 +946,7 @@ class SettingsActivity : Activity() {
         fun updateConversion() {
             val q = numInput.text?.toString() ?: ""
             if (q.isBlank()) {
-                resultText.text = "Enter a number above..."
+                resultText.text = getString(R.string.num_conv_empty)
                 resultText.setTextColor(Color.parseColor("#71717a"))
             } else {
                 val words = app.getbongo.ime.util.BengaliNumberToWords.convert(q, asCurrency)
@@ -949,10 +965,10 @@ class SettingsActivity : Activity() {
 
         copyResultBtn.setOnClickListener {
             val txt = resultText.text?.toString() ?: ""
-            if (txt.isNotEmpty() && !txt.startsWith("Enter")) {
+            if (txt.isNotEmpty() && !(numInput.text?.toString().isNullOrBlank() && txt == getString(R.string.num_conv_empty))) {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("Bengali Words", txt))
-                android.widget.Toast.makeText(this@SettingsActivity, "Copied: $txt", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@SettingsActivity, getString(R.string.toast_copied_fmt, txt), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -961,8 +977,8 @@ class SettingsActivity : Activity() {
         toolsCard.addView(createSpacer(dp(8)))
 
         val currencySwitch = createSwitchRow(
-            "Taka Currency Format",
-            "Append 'টাকা মাত্র' to the spoken result",
+            getString(R.string.setting_currency_title),
+            getString(R.string.setting_currency_sub),
             false
         ) {
             asCurrency = it
@@ -974,10 +990,10 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Privacy & Typing Stats ---
-        container.addView(createSectionHeader("PRIVACY & TYPING STATS"))
+        container.addView(createSectionHeader(getString(R.string.section_privacy)))
         val privacyCard = createGroupCard()
         val privacyDisclosure = TextView(this).apply {
-            text = "100% offline processing. Device cloud backup is disabled, password fields and Incognito mode are never learned, and sensitive clipboard entries auto-expire."
+            text = getString(R.string.privacy_disclosure)
             textSize = 12f
             setTextColor(Color.parseColor("#a1a1aa"))
             setPadding(0, 0, 0, dp(10))
@@ -992,16 +1008,18 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(10), 0, dp(10))
         }
         fun refreshStatsSummary() {
-            statsSummaryView.text =
-                "Words Typed: ${userPrefs.statsWordsTyped}  •  " +
-                "Bangla: ${userPrefs.statsBanglaWords}  •  " +
-                "English: ${userPrefs.statsEnglishWords}"
+            statsSummaryView.text = getString(
+                R.string.stats_summary_fmt,
+                userPrefs.statsWordsTyped,
+                userPrefs.statsBanglaWords,
+                userPrefs.statsEnglishWords
+            )
         }
         refreshStatsSummary()
         privacyCard.addView(statsSummaryView)
 
         val resetStatsBtn = TextView(this).apply {
-            text = "Reset Stats & Learned Predictions"
+            text = getString(R.string.btn_reset_stats)
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#fca5a5"))
@@ -1018,7 +1036,7 @@ class SettingsActivity : Activity() {
                 refreshStatsSummary()
                 android.widget.Toast.makeText(
                     this@SettingsActivity,
-                    "On-device stats and learned predictions cleared",
+                    getString(R.string.toast_stats_cleared),
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1028,27 +1046,27 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Toolbar Customization Card ---
-        container.addView(createSectionHeader("TOOLBAR CUSTOMIZATION"))
+        container.addView(createSectionHeader(getString(R.string.section_toolbar)))
         val toolbarCard = createGroupCard()
-        toolbarCard.addView(createSettingTitle("Shortcut Strip Order & Visibility", "Show, hide, or reorder tools in the top strip"))
+        toolbarCard.addView(createSettingTitle(getString(R.string.setting_toolbar_title), getString(R.string.setting_toolbar_sub)))
         val toolbarListContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val toolbarLabels = mapOf(
-            "emoji" to "😊 Emoji",
-            "theme" to "🎨 Theme Cycle",
-            "clipboard" to "📋 Clipboard",
-            "editor" to "✥ Text Editor Pad",
-            "onehanded" to "✋ One-Handed",
-            "settings" to "⚙️ Settings",
-            "more" to "••• Options Panel",
-            "voice" to "🎙️ Voice Typing",
-            "esc" to "Esc Key",
-            "tab" to "Tab Key",
-            "ctrl" to "Ctrl Key",
-            "select_all" to "Select All",
-            "copy" to "Copy",
-            "paste" to "Paste",
-            "cursor_left" to "◀ Cursor Left",
-            "cursor_right" to "▶ Cursor Right"
+            "emoji" to getString(R.string.tb_emoji),
+            "theme" to getString(R.string.tb_theme),
+            "clipboard" to getString(R.string.tb_clipboard),
+            "editor" to getString(R.string.tb_editor),
+            "onehanded" to getString(R.string.tb_onehanded),
+            "settings" to getString(R.string.tb_settings),
+            "more" to getString(R.string.tb_more),
+            "voice" to getString(R.string.tb_voice),
+            "esc" to getString(R.string.tb_esc),
+            "tab" to getString(R.string.tb_tab),
+            "ctrl" to getString(R.string.tb_ctrl),
+            "select_all" to getString(R.string.tb_select_all),
+            "copy" to getString(R.string.tb_copy),
+            "paste" to getString(R.string.tb_paste),
+            "cursor_left" to getString(R.string.tb_cursor_left),
+            "cursor_right" to getString(R.string.tb_cursor_right)
         )
         fun refreshToolbarCustomizer() {
             toolbarListContainer.removeAllViews()
@@ -1098,7 +1116,7 @@ class SettingsActivity : Activity() {
                     }
                 }
                 val toggleBtn = TextView(this).apply {
-                    text = if (isVisible) "Shown" else "Hidden"
+                    text = getString(if (isVisible) R.string.toolbar_shown else R.string.toolbar_hidden)
                     textSize = 11.5f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(if (isVisible) Color.WHITE else Color.parseColor("#9ca3af"))
@@ -1126,7 +1144,7 @@ class SettingsActivity : Activity() {
         container.addView(createSpacer(dp(22)))
 
         // --- Core Engine Status Badge ---
-        container.addView(createSectionHeader("CORE ENGINE"))
+        container.addView(createSectionHeader(getString(R.string.section_engine)))
         val statusCard = createGroupCard()
         val statusRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1144,7 +1162,7 @@ class SettingsActivity : Activity() {
             }
         }
         val statusText = TextView(this).apply {
-            text = if (isNative) "Rust Native Core (Optimized 64-bit JNI)" else "Pure-Kotlin Engine (Resilient Fallback)"
+            text = getString(if (isNative) R.string.engine_native_status else R.string.engine_kotlin_status)
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#e4e4e7"))
@@ -1156,7 +1174,7 @@ class SettingsActivity : Activity() {
 
         // Footer
         val footer = TextView(this).apply {
-            text = "Bongo Bengali Keyboard • Free & Open Source\nPair programmed with care for Bengal"
+            text = getString(R.string.settings_footer)
             textSize = 11f
             setTextColor(Color.parseColor("#52525b"))
             gravity = Gravity.CENTER
@@ -1187,18 +1205,18 @@ class SettingsActivity : Activity() {
                     val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return
                     val count = userDict.importFromJson(content)
                     refreshShortcutsCallback?.invoke()
-                    android.widget.Toast.makeText(this, "Imported $count shortcuts!", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, getString(R.string.toast_imported_fmt, count), android.widget.Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    android.widget.Toast.makeText(this, "Failed to import shortcuts JSON", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, getString(R.string.toast_import_failed), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
             REQ_EXPORT_SHORTCUTS -> {
                 try {
                     val json = userDict.exportToJson()
                     contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
-                    android.widget.Toast.makeText(this, "Exported shortcuts JSON!", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, getString(R.string.toast_exported), android.widget.Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    android.widget.Toast.makeText(this, "Failed to export shortcuts JSON", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, getString(R.string.toast_export_failed), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1249,7 +1267,7 @@ class SettingsActivity : Activity() {
                 setPadding(0, 0, dp(8), 0)
             }
             val statusLabel = TextView(this).apply {
-                text = "Bongo is Active & Ready"
+                text = getString(R.string.hero_ready_title)
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.parseColor("#34d399"))
@@ -1259,7 +1277,7 @@ class SettingsActivity : Activity() {
             heroCard.addView(statusHeader)
 
             val testField = EditText(this).apply {
-                hint = "Tap here to test typing with Bongo..."
+                hint = getString(R.string.hero_test_hint)
                 setHintTextColor(Color.parseColor("#71717a"))
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -1282,19 +1300,19 @@ class SettingsActivity : Activity() {
         } else if (!isEnabled) {
             // State 1: Enable in Settings
             val title = TextView(this).apply {
-                text = "Activate Bongo Keyboard"
+                text = getString(R.string.hero_enable_title)
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
             }
             val desc = TextView(this).apply {
-                text = "Enable Bongo in Android input settings to start typing.\n\n🔒 Note: Android shows a standard system warning for every third-party keyboard. Bongo has no Internet permission, runs 100% offline, and never collects or sends typed text."
+                text = getString(R.string.hero_enable_desc)
                 textSize = 12f
                 setTextColor(Color.parseColor("#a1a1aa"))
                 setPadding(0, dp(4), 0, dp(12))
             }
             val btn = Button(this).apply {
-                text = "Enable in Android Settings"
+                text = getString(R.string.hero_enable_btn)
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
@@ -1314,19 +1332,19 @@ class SettingsActivity : Activity() {
         } else {
             // State 2: Select as default
             val title = TextView(this).apply {
-                text = "Set as Default Keyboard"
+                text = getString(R.string.hero_select_title)
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
             }
             val desc = TextView(this).apply {
-                text = "Bongo is enabled. Switch your active input method to Bongo."
+                text = getString(R.string.hero_select_desc)
                 textSize = 12f
                 setTextColor(Color.parseColor("#a1a1aa"))
                 setPadding(0, dp(2), 0, dp(12))
             }
             val btn = Button(this).apply {
-                text = "Choose Bongo Keyboard"
+                text = getString(R.string.hero_select_btn)
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
@@ -1413,7 +1431,7 @@ class SettingsActivity : Activity() {
         textCol.addView(tvTitle)
         textCol.addView(tvSub)
 
-        val sw = Switch(context).apply {
+        val sw = SwitchCompat(context).apply {
             isChecked = initialChecked
             setOnCheckedChangeListener { _, checked -> onChecked(checked) }
         }

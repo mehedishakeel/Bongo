@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">বঙ্গ</string>
+    <string name="ime_name">বঙ্গ কীবোর্ড</string>
+    <string name="subtype_bengali">বঙ্গ</string>
+    <string name="subtype_english">English</string>
+
+    <!-- ভাসমান কীবোর্ড -->
+    <string name="floating_drag_label">⠿  ভাসমান · টেনে সরান</string>
+    <string name="floating_dock_btn">⤢ ডক করুন</string>
+
+    <!-- সেটিংস শিরোনাম ও প্রধান কার্ড -->
+    <string name="settings_subtitle_fmt">বাংলা ফনেটিক কীবোর্ড • v%1$s</string>
+    <string name="hero_ready_title">বঙ্গ সক্রিয় ও প্রস্তুত</string>
+    <string name="hero_test_hint">বঙ্গ দিয়ে লিখে পরীক্ষা করতে এখানে ট্যাপ করুন…</string>
+    <string name="hero_enable_title">বঙ্গ কীবোর্ড চালু করুন</string>
+    <string name="hero_enable_desc">টাইপিং শুরু করতে Android ইনপুট সেটিংস থেকে বঙ্গ চালু করুন।\n\n🔒 নোট: প্রতিটি তৃতীয়-পক্ষের কীবোর্ডের জন্য Android একটি সাধারণ সতর্কতা দেখায়। বঙ্গতে কোনো ইন্টারনেট অনুমতি নেই, এটি ১০০% অফলাইনে চলে এবং কখনোই আপনার লেখা সংগ্রহ বা পাঠায় না।</string>
+    <string name="hero_enable_btn">Android সেটিংসে চালু করুন</string>
+    <string name="hero_select_title">ডিফল্ট কীবোর্ড হিসেবে নির্বাচন করুন</string>
+    <string name="hero_select_desc">বঙ্গ চালু রয়েছে। আপনার সক্রিয় ইনপুট পদ্ধতি হিসেবে বঙ্গ বেছে নিন।</string>
+    <string name="hero_select_btn">বঙ্গ কীবোর্ড বেছে নিন</string>
+
+    <!-- চেহারা ও থিম -->
+    <string name="section_appearance">থিম ও আকার</string>
+    <string name="setting_theme_title">থিম</string>
+    <string name="setting_theme_sub">কীবোর্ডের রঙ ও দৃশ্যমান রূপ</string>
+    <string name="theme_auto">সিস্টেম অটো</string>
+    <string name="theme_dynamic">ম্যাটেরিয়াল ইউ</string>
+    <string name="theme_midnight">মিডনাইট</string>
+    <string name="theme_oled">OLED ব্ল্যাক</string>
+    <string name="theme_light">লাইট</string>
+    <string name="theme_emerald">এমেরাল্ড</string>
+    <string name="theme_crimson">ক্রিমসন</string>
+    <string name="theme_nord">নর্ড</string>
+    <string name="setting_key_borders_title">কী বর্ডার</string>
+    <string name="setting_key_borders_sub">প্রতিটি বাটনের চারপাশে স্পষ্ট বর্ডার দেখান</string>
+    <string name="setting_one_handed_title">এক-হাতে টাইপিং মোড</string>
+    <string name="setting_one_handed_sub">এক হাতে টাইপ করার জন্য কীবোর্ড একপাশে সরান</string>
+    <string name="one_handed_none">পূর্ণ প্রস্থ</string>
+    <string name="one_handed_left">বাম হাত</string>
+    <string name="one_handed_right">ডান হাত</string>
+    <string name="setting_height_title">কীবোর্ডের উচ্চতা</string>
+    <string name="setting_height_sub">স্ক্রিনে কীবোর্ডের উল্লম্ব মাপ</string>
+    <string name="height_compact">ছোট</string>
+    <string name="height_standard">স্বাভাবিক</string>
+    <string name="height_tall">বড়</string>
+    <string name="setting_number_row_title">স্থায়ী সংখ্যা সারি</string>
+    <string name="setting_number_row_sub">অক্ষরের উপরে সবসময় সংখ্যা (1-0 / ১-০) দেখান</string>
+    <string name="setting_split_title">স্প্লিট থাম্ব কীবোর্ড</string>
+    <string name="setting_split_sub">ল্যান্ডস্কেপ ও ট্যাবলেটে মাঝখানে ফাঁকা রেখে বাটন বিভক্ত করুন</string>
+    <string name="setting_floating_title">ভাসমান কীবোর্ড</string>
+    <string name="setting_floating_sub">কীবোর্ড আলাদা করে স্ক্রিনের যেকোনো জায়গায় টেনে নিয়ে যান</string>
+
+    <!-- লেআউট -->
+    <string name="section_layout">কীবোর্ড লেআউট</string>
+    <string name="setting_default_layout_title">ডিফল্ট লেআউট</string>
+    <string name="setting_default_layout_sub">আপনার পছন্দের বাংলা টাইপিং পদ্ধতি নির্বাচন করুন</string>
+    <string name="layout_avro_name">অভ্র ফনেটিক</string>
+    <string name="layout_avro_desc">সহজ ফনেটিক টাইপিং (যেমন ami ➔ আমি)</string>
+    <string name="layout_national_name">জাতীয় / বিজয়</string>
+    <string name="layout_national_desc">প্রথাগত ফিক্সড বিজয় ও জাতীয় লেআউট</string>
+    <string name="layout_borno_name">বর্ণ</string>
+    <string name="layout_borno_desc">বিকল্প বর্ণনা ফিক্সড লেআউট</string>
+    <string name="layout_probhat_name">প্রভাত</string>
+    <string name="layout_probhat_desc">জনপ্রিয় ফিক্সড প্রভাত লেআউট (যেমন k+i ➔ কি)</string>
+    <string name="pill_active">সক্রিয় ✓</string>
+    <string name="pill_select">নির্বাচন</string>
+    <string name="setting_probhat_cycle_title">স্পেসবার সাইকেলে প্রভাত যুক্ত করুন</string>
+    <string name="setting_probhat_cycle_sub">বঙ্গ, জাতীয়, বর্ণ ও ইংরেজির পাশাপাশি স্পেসবার সোয়াইপে প্রভাত রাখুন</string>
+
+    <!-- টাইপিং ও জেসচার -->
+    <string name="section_gestures">টাইপিং ও জেসচার</string>
+    <string name="setting_popup_title">কী পপআপ প্রিভিউ</string>
+    <string name="setting_popup_sub">বাটনে স্পর্শ করলে উপরে অক্ষর বড় করে দেখান</string>
+    <string name="setting_scrubbing_title">স্পেসবার কার্সার ট্র্যাকপ্যাড</string>
+    <string name="setting_scrubbing_sub">স্পেসবার টেনে কার্সার সরান (স্পেসবার ভাষা বদল বন্ধ থাকবে)</string>
+    <string name="setting_swipe_delete_title">সোয়াইপ করে শব্দ মুছুন</string>
+    <string name="setting_swipe_delete_sub">ব্যাকস্পেস থেকে বামে টেনে পুরো শব্দ মুছে ফেলুন</string>
+    <string name="setting_double_space_title">ডাবল-স্পেসে দাঁড়ি</string>
+    <string name="setting_double_space_sub">দ্রুত দুবার স্পেস চাপলে । (ইংরেজিতে .) যুক্ত হবে</string>
+    <string name="setting_long_press_title">লং-প্রেস প্রতীক ও সংখ্যা</string>
+    <string name="setting_long_press_sub">বাটন চেপে ধরে সংখ্যা ও চিহ্ন টাইপ করুন</string>
+    <string name="setting_quick_punct_title">দ্রুত যতিচিহ্ন মেনু</string>
+    <string name="setting_quick_punct_sub">\'.\' বা \'।\' চেপে ধরে ?, !, ;, : ও উদ্ধৃতি চিহ্ন পান</string>
+    <string name="setting_auto_space_title">যতিচিহ্নের পর অটো-স্পেস</string>
+    <string name="setting_auto_space_sub">কমা, দাঁড়ি, \'?\', \'!\'-এর পর স্বয়ংক্রিয়ভাবে স্পেস দিন</string>
+    <string name="setting_lp_delay_title">লং-প্রেস সময়</string>
+    <string name="setting_lp_delay_sub">বিকল্প পপআপ আসতে কতক্ষণ চেপে ধরতে হবে</string>
+    <string name="delay_fast">দ্রুত</string>
+    <string name="delay_normal">স্বাভাবিক</string>
+    <string name="delay_slow">ধীর</string>
+    <string name="setting_auto_cap_title">অটো-ক্যাপিটালাইজেশন (ইংরেজি)</string>
+    <string name="setting_auto_cap_sub">বাক্যের শুরুতে ও \'.\', \'!\', \'?\' এর পর স্বয়ংক্রিয়ভাবে বড় অক্ষর</string>
+    <string name="setting_bn_digits_title">বাংলা সংখ্যা (১, ২, ৩)</string>
+    <string name="setting_bn_digits_sub">ইংরেজি সংখ্যার বদলে বাংলা সংখ্যা ব্যবহার করুন</string>
+    <string name="setting_cand_count_title">সাজেশন সংখ্যা</string>
+    <string name="setting_cand_count_sub">উপরের স্ট্রিপে সর্বোচ্চ যতগুলো সাজেশন দেখাবে</string>
+
+    <!-- ফিডব্যাক -->
+    <string name="section_feedback">কম্পন ও শব্দ</string>
+    <string name="setting_haptic_title">হ্যাপটিক ভাইব্রেশন</string>
+    <string name="setting_haptic_sub">প্রতিটি বাটন চাপলে হালকা কম্পন</string>
+    <string name="setting_vibration_intensity">কম্পনের মাত্রা</string>
+    <string name="intensity_subtle">হালকা</string>
+    <string name="intensity_normal">স্বাভাবিক</string>
+    <string name="intensity_strong">তীব্র</string>
+    <string name="setting_sound_title">কী-প্রেস শব্দ</string>
+    <string name="setting_sound_sub">টাইপ করার সময় যান্ত্রিক ক্লিক শব্দ</string>
+
+    <!-- শর্টকাট -->
+    <string name="section_shortcuts">⚡ শর্টকাট ও টেক্সট বিস্তার</string>
+    <string name="setting_shortcuts_title">কাস্টম শর্টকাট</string>
+    <string name="setting_shortcuts_sub">সংক্ষিপ্ত শব্দ লিখে দ্রুত পূর্ণ বাংলা বাক্য বা শব্দ পান</string>
+    <string name="shortcuts_empty">এখনো কোনো শর্টকাট নেই। নিচে যোগ করুন অথবা প্রিসেট লোড করুন!</string>
+    <string name="shortcut_key_hint">শর্টকাট (যেমন fb)</string>
+    <string name="shortcut_val_hint">বিস্তারিত লেখা (যেমন ফেসবুক)</string>
+    <string name="btn_add">যোগ করুন</string>
+    <string name="btn_load_presets">স্টার্টার প্রিসেট</string>
+    <string name="btn_copy_json">JSON কপি</string>
+    <string name="btn_reset_learned">শেখা শব্দ মুছুন</string>
+    <string name="toast_shortcuts_copied">শর্টকাট JSON ক্লিপবোর্ডে কপি হয়েছে!</string>
+    <string name="toast_learned_reset">শেখা শব্দের মেমরি রিসেট করা হয়েছে!</string>
+    <string name="btn_import_json">JSON ফাইল ইমপোর্ট</string>
+    <string name="btn_export_json">JSON ফাইল সংরক্ষণ</string>
+    <string name="toast_imported_fmt">%1$dটি শর্টকাট ইমপোর্ট হয়েছে!</string>
+    <string name="toast_import_failed">শর্টকাট JSON ইমপোর্ট ব্যর্থ হয়েছে</string>
+    <string name="toast_exported">শর্টকাট JSON সংরক্ষিত হয়েছে!</string>
+    <string name="toast_export_failed">শর্টকাট JSON সংরক্ষণ ব্যর্থ হয়েছে</string>
+
+    <!-- ভাষা টুলস -->
+    <string name="section_tools">ভাষা টুলস</string>
+    <string name="setting_num_conv_title">সংখ্যা থেকে বাংলা কথায় রূপান্তর</string>
+    <string name="setting_num_conv_sub">যেকোনো সংখ্যা (1250 / ১২৫০) বাংলা কথায় রূপান্তর করুন</string>
+    <string name="num_conv_hint">সংখ্যা লিখুন (যেমন 1250 বা ১২৫০)</string>
+    <string name="num_conv_default">এক হাজার দুইশত পঞ্চাশ</string>
+    <string name="num_conv_empty">উপরে একটি সংখ্যা লিখুন…</string>
+    <string name="btn_copy">📋 কপি</string>
+    <string name="toast_copied_fmt">কপি করা হয়েছে: %1$s</string>
+    <string name="setting_currency_title">টাকা ফরম্যাট</string>
+    <string name="setting_currency_sub">রূপান্তরিত লেখার শেষে \'টাকা মাত্র\' যোগ করুন</string>
+
+    <!-- গোপনীয়তা ও পরিসংখ্যান -->
+    <string name="section_privacy">গোপনীয়তা ও পরিসংখ্যান</string>
+    <string name="privacy_disclosure">১০০% অফলাইন প্রসেসিং। ক্লাউড ব্যাকআপ বন্ধ রাখা হয়েছে, পাসওয়ার্ড ফিল্ড ও ছদ্মবেশী মোডে কোনো শব্দ শেখা হয় না, এবং সংবেদনশীল ক্লিপবোর্ড স্বয়ংক্রিয়ভাবে মুছে যায়।</string>
+    <string name="stats_summary_fmt">মোট শব্দ: %1$d  •  বাংলা: %2$d  •  ইংরেজি: %3$d</string>
+    <string name="btn_reset_stats">পরিসংখ্যান ও শেখা সাজেশন মুছুন</string>
+    <string name="toast_stats_cleared">ডিভাইসের পরিসংখ্যান ও শেখা সাজেশন মুছে ফেলা হয়েছে</string>
+
+    <!-- টুলবার কাস্টমাইজেশন -->
+    <string name="section_toolbar">টুলবার কাস্টমাইজেশন</string>
+    <string name="setting_toolbar_title">টুলবার ক্রম ও দৃশ্যমানতা</string>
+    <string name="setting_toolbar_sub">উপরের স্ট্রিপের টুলগুলো দেখান, লুকান বা সাজান</string>
+    <string name="toolbar_shown">দৃশ্যমান</string>
+    <string name="toolbar_hidden">লুকানো</string>
+    <string name="tb_emoji">😊 ইমোজি</string>
+    <string name="tb_theme">🎨 থিম বদল</string>
+    <string name="tb_clipboard">📋 ক্লিপবোর্ড</string>
+    <string name="tb_editor">✥ টেক্সট এডিটর প্যাড</string>
+    <string name="tb_onehanded">✋ এক-হাতে মোড</string>
+    <string name="tb_settings">⚙️ সেটিংস</string>
+    <string name="tb_more">••• অপশন প্যানেল</string>
+    <string name="tb_voice">🎙️ ভয়েস টাইপিং</string>
+    <string name="tb_esc">Esc কী</string>
+    <string name="tb_tab">Tab কী</string>
+    <string name="tb_ctrl">Ctrl কী</string>
+    <string name="tb_select_all">সব নির্বাচন</string>
+    <string name="tb_copy">কপি</string>
+    <string name="tb_paste">পেস্ট</string>
+    <string name="tb_cursor_left">◀ কার্সার বামে</string>
+    <string name="tb_cursor_right">▶ কার্সার ডানে</string>
+
+    <!-- ইঞ্জিন ও ফুটার -->
+    <string name="section_engine">মূল ইঞ্জিন</string>
+    <string name="engine_native_status">রাস্ট নেটিভ কোর (অপ্টিমাইজড ৬৪-বিট JNI)</string>
+    <string name="engine_kotlin_status">পিওর-কটলিন ইঞ্জিন (ফলব্যাক মোড)</string>
+    <string name="settings_footer">বঙ্গ বাংলা কীবোর্ড • ফ্রি ও ওপেন সোর্স\nবাংলার মানুষের জন্য যত্নে নির্মিত</string>
+</resources>

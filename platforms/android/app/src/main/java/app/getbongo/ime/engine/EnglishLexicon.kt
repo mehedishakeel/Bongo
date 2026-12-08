@@ -1,5 +1,11 @@
 package app.getbongo.ime.engine
 
+import android.content.Context
+import java.io.BufferedReader
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.util.zip.GZIPInputStream
+
 /**
  * Offline English frequency lexicon, prefix completion, Banglish code-switching lookup,
  * next-word bigrams, and 1-edit / transposed-letter fuzzy candidate engine.
@@ -53,16 +59,75 @@ object EnglishLexicon {
         "comment", "like", "subscribe", "channel", "notifications", "status", "story", "screen"
     )
 
-    private val WORD_SET: Set<String> by lazy {
-        WORDS.map { it.lowercase() }.toHashSet()
+    private data class IndexState(
+        val words: List<String>,
+        val wordSet: Set<String>,
+        val rankMap: Map<String, Int>,
+        val prefixBuckets: Map<String, List<String>>
+    )
+
+    private fun buildIndex(wordList: List<String>): IndexState {
+        val set = HashSet<String>(wordList.size * 2)
+        val ranks = HashMap<String, Int>(wordList.size * 2)
+        val buckets = HashMap<String, MutableList<String>>(1024)
+        wordList.forEachIndexed { idx, word ->
+            val lower = word.lowercase()
+            set.add(lower)
+            ranks.putIfAbsent(lower, idx)
+            if (lower.isNotEmpty()) {
+                val p1 = lower.substring(0, 1)
+                buckets.getOrPut(p1) { ArrayList() }.add(word)
+                if (lower.length >= 2) {
+                    val p2 = lower.substring(0, 2)
+                    buckets.getOrPut(p2) { ArrayList() }.add(word)
+                }
+            }
+        }
+        return IndexState(wordList, set, ranks, buckets)
     }
 
-    private val RANK_MAP: Map<String, Int> by lazy {
-        val map = HashMap<String, Int>(WORDS.size * 2)
-        WORDS.forEachIndexed { idx, word ->
-            map.putIfAbsent(word.lowercase(), idx)
+    @Volatile
+    private var indexState: IndexState = buildIndex(WORDS)
+
+    @Volatile
+    private var assetLoaded = false
+
+    /** Pre-warms compressed ~15k-word offline English lexicon from app assets off the UI thread. */
+    fun warmUp(context: Context? = null) {
+        if (context == null || assetLoaded) return
+        try {
+            context.assets.open("en_lexicon.txt.gz").use { raw ->
+                GZIPInputStream(raw).use { gz ->
+                    loadLexiconStream(gz)
+                }
+            }
+            assetLoaded = true
+        } catch (_: Exception) {
+            // Keep built-in CORE WORDS fallback
         }
-        map
+    }
+
+    /** Loads newline-separated frequency-ordered English words into prefix buckets. */
+    internal fun loadLexiconStream(input: InputStream) {
+        val loaded = ArrayList<String>(16000)
+        val seen = HashSet<String>(16000)
+        BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+            while (true) {
+                val w = reader.readLine()?.trim() ?: break
+                if (w.isEmpty()) continue
+                if (seen.add(w.lowercase())) {
+                    loaded.add(w)
+                }
+            }
+        }
+        for (core in WORDS) {
+            if (seen.add(core.lowercase())) {
+                loaded.add(core)
+            }
+        }
+        if (loaded.isNotEmpty()) {
+            indexState = buildIndex(loaded)
+        }
     }
 
     // Common English next-word bigrams
@@ -99,9 +164,10 @@ object EnglishLexicon {
         "tomorrow", "check", "send", "reply", "share", "confirm", "schedule"
     )
 
-    fun isKnownWord(word: String): Boolean = word.lowercase() in WORD_SET
+    fun isKnownWord(word: String): Boolean = word.lowercase() in indexState.wordSet
 
-    fun isCodeSwitchMatch(word: String): Boolean = word.lowercase() in BANGLISH_LOAN_ENGLISH
+    fun isCodeSwitchMatch(word: String): Boolean = word.lowercase() in BANGLISH_LOAN_ENGLISH ||
+        (word.length >= 3 && word.lowercase() in indexState.wordSet)
 
     fun predictNextWords(word: String): List<String> {
         val clean = word.trim { it in " .,!?;:'\"()\t\n" }.lowercase()
@@ -159,8 +225,12 @@ object EnglishLexicon {
         }
         if (contractionFix != null) addCandidate(applyCase(contractionFix))
 
-        // Frequency-ranked prefix completions
-        for (word in WORDS) {
+        val state = indexState
+
+        // Frequency-ranked prefix completions using O(1) prefix bucket lookup
+        val bucketKey = if (lower.length >= 2) lower.substring(0, 2) else lower.substring(0, 1)
+        val candidatesPool = state.prefixBuckets[bucketKey] ?: state.words
+        for (word in candidatesPool) {
             if (results.size >= limit) break
             val wLower = word.lowercase()
             if (wLower.startsWith(lower) && wLower != lower) {
@@ -170,11 +240,17 @@ object EnglishLexicon {
 
         // Light 1-edit / adjacent transposition fuzzy match when prefix has few hits
         if (results.size < limit && lower.length >= 3) {
-            val fuzzy = WORDS.asSequence()
+            val firstBucket = state.prefixBuckets[lower.substring(0, 1)] ?: state.words
+            val secondBucket = if (lower.length >= 2 && lower[1] != lower[0]) {
+                state.prefixBuckets[lower.substring(1, 2)] ?: emptyList()
+            } else {
+                emptyList()
+            }
+            val fuzzy = (firstBucket.asSequence() + secondBucket.asSequence())
                 .filter { kotlin.math.abs(it.length - lower.length) <= 1 }
                 .filter { it.lowercase().firstOrNull() == lower.firstOrNull() || isAdjacentTranspose(it.lowercase(), lower) }
                 .filter { editDistanceMax1(it.lowercase(), lower) }
-                .sortedBy { RANK_MAP[it.lowercase()] ?: Int.MAX_VALUE }
+                .sortedBy { state.rankMap[it.lowercase()] ?: Int.MAX_VALUE }
             for (match in fuzzy) {
                 if (results.size >= limit) break
                 addCandidate(applyCase(match))

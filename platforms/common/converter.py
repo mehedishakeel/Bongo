@@ -9,6 +9,8 @@ Provides:
 5. Curated Autocorrect & English Loanwords Table (OmicronLab autodict).
 """
 
+import ast
+import operator
 import re
 import os
 import sys
@@ -887,6 +889,183 @@ def bengali_number_to_words(value: str | int, as_currency: bool = False) -> str:
         return "অত্যধিক বড় সংখ্যা"
     words = _convert_num_to_words(n)
     return f"{words} টাকা মাত্র" if as_currency else words
+
+
+# --- Probhat Fixed Layout Keymap (desktop parity with vendor/rust/riti/data/Probhat.json) ---
+PROBHAT_KEYMAP: Dict[str, str] = {
+    "0": "০", "1": "১", "2": "২", "3": "৩", "4": "৪",
+    "5": "৫", "6": "৬", "7": "৭", "8": "৮", "9": "৯",
+    "A": "অ", "B": "ভ", "C": "ছ", "D": "ঢ", "E": "ঈ", "F": "থ", "G": "ঘ",
+    "H": "ঃ", "I": "ই", "J": "ঝ", "K": "খ", "L": "ং", "M": "ঙ", "N": "ণ",
+    "O": "ঔ", "P": "ফ", "Q": "ধ", "R": "ড়", "S": "ষ", "T": "ঠ", "U": "উ",
+    "V": "ঋ", "W": "ঊ", "X": "ঢ়", "Y": "ঐ", "Z": "য",
+    "a": "া", "b": "ব", "c": "চ", "d": "ড", "e": "ী", "f": "ত", "g": "গ",
+    "h": "হ", "i": "ি", "j": "জ", "k": "ক", "l": "ল", "m": "ম", "n": "ন",
+    "o": "ও", "p": "প", "q": "দ", "r": "র", "s": "স", "t": "ট", "u": "ু",
+    "v": "আ", "w": "ূ", "x": "শ", "y": "এ", "z": "য়",
+    "/": "্", ".": "।", "$": "৳", "*": "ৎ", "&": "ঞ", "|": "॥",
+    "[": "ে", "]": "ো", "{": "ৈ", "}": "ৌ", "<": "ৃ", ">": "ঁ",
+    "\\": "\u200c", "`": "\u200d",
+}
+
+
+def convert_probhat(text: str) -> str:
+    """Converts Latin US QWERTY keystrokes using the fixed Probhat Bengali keymap."""
+    if not text:
+        return ""
+    return "".join(PROBHAT_KEYMAP.get(ch, ch) for ch in text)
+
+
+# --- Safe Offline Inline Math Evaluator (=expr) ---
+_SAFE_BIN_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+_SAFE_UNARY_OPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+_PERCENT_OP_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([+-])\s*(\d+(?:\.\d+)?)%")
+_BENGALI_TO_ASCII_MATH = str.maketrans("০১২৩৪৫৬৭৮৯×÷−", "0123456789*/-")
+
+
+def _eval_math_ast(node: ast.AST) -> float:
+    if isinstance(node, ast.Expression):
+        return _eval_math_ast(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARY_OPS:
+        return _SAFE_UNARY_OPS[type(node.op)](_eval_math_ast(node.operand))
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BIN_OPS:
+        left = _eval_math_ast(node.left)
+        right = _eval_math_ast(node.right)
+        if isinstance(node.op, ast.Div) and right == 0.0:
+            raise ZeroDivisionError("division by zero")
+        return _SAFE_BIN_OPS[type(node.op)](left, right)
+    raise ValueError("Unsupported math AST node")
+
+
+def evaluate_inline_math(text: str) -> Optional[str]:
+    """Safely evaluates an inline math expression (with optional leading '=') and percentage syntax."""
+    if not text:
+        return None
+    raw = text.strip()
+    if raw.startswith("="):
+        raw = raw[1:].strip()
+    if not raw or not any(op in raw for op in "+-*/×÷−%"):
+        return None
+    normalized = raw.translate(_BENGALI_TO_ASCII_MATH).replace(",", "")
+    # Rewrite A+B% -> (A+(A*B/100)) and standalone N% -> (N/100)
+    while True:
+        updated = _PERCENT_OP_RE.sub(lambda m: f"({m.group(1)}{m.group(2)}({m.group(1)}*{m.group(3)}/100.0))", normalized)
+        if updated == normalized:
+            break
+        normalized = updated
+    normalized = re.sub(r"(\d+(?:\.\d+)?)%", r"(\1/100.0)", normalized)
+    if not re.fullmatch(r"[0-9+\-*/().\s]+", normalized):
+        return None
+    try:
+        tree = ast.parse(normalized, mode="eval")
+        val = _eval_math_ast(tree)
+        if abs(val) > 1e15 or val != val:
+            return None
+        if abs(val - round(val)) < 1e-9:
+            return str(int(round(val)))
+        return f"{val:.6f}".rstrip("0").rstrip(".")
+    except Exception:
+        return None
+
+
+# --- Offline Clipboard Smart Entity Extractor ---
+_URL_RE = re.compile(r"https?://[^\s<>\"']+")
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_OTP_RE = re.compile(r"\b(?:code|otp|pin|verification|পিন|কোড)[\s:#-]*([0-9]{4,8})\b|\b([0-9]{4,6})\b", re.IGNORECASE)
+_PHONE_RE = re.compile(r"(?:\+?88)?01[3-9][0-9]{8}\b|\+[1-9][0-9\s\-]{7,15}[0-9]\b")
+_AMOUNT_RE = re.compile(r"(?:৳|BDT|USD|\$|€)\s*[0-9,]+(?:\.[0-9]{1,2})?", re.IGNORECASE)
+
+
+def extract_clipboard_entities(text: str) -> Dict[str, List[str]]:
+    """Extracts structured OTPs, URLs, emails, phone numbers, and amounts completely offline."""
+    if not text:
+        return {"otps": [], "urls": [], "emails": [], "phones": [], "amounts": []}
+
+    def dedupe(items: List[str]) -> List[str]:
+        seen = set()
+        out = []
+        for item in items:
+            cleaned = item.strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                out.append(cleaned)
+        return out
+
+    otps = [m.group(1) or m.group(2) for m in _OTP_RE.finditer(text) if (m.group(1) or m.group(2))]
+    return {
+        "otps": dedupe(otps),
+        "urls": dedupe(_URL_RE.findall(text)),
+        "emails": dedupe(_EMAIL_RE.findall(text)),
+        "phones": dedupe(_PHONE_RE.findall(text)),
+        "amounts": dedupe(_AMOUNT_RE.findall(text)),
+    }
+
+
+# --- Offline English / Banglish Prefix Predictions ---
+ENGLISH_BANGLISH_LEXICON: Tuple[str, ...] = (
+    "the", "and", "for", "that", "this", "with", "you", "have", "are", "not",
+    "from", "your", "all", "can", "will", "just", "now", "how", "what", "when",
+    "hello", "thanks", "thank", "please", "sorry", "okay", "yes", "sure", "great",
+    "nice", "welcome", "bye", "morning", "night", "today", "tomorrow", "yesterday",
+    "meeting", "office", "call", "message", "email", "send", "reply", "check", "update",
+    "project", "deadline", "report", "file", "link", "page", "website", "app", "software",
+    "keyboard", "phone", "mobile", "laptop", "computer", "internet", "wifi", "server",
+    "code", "build", "release", "version", "install", "download", "account", "login",
+    "password", "settings", "privacy", "security", "search", "friend", "brother",
+    "family", "team", "manager", "client", "business", "market", "price", "money",
+    "payment", "order", "delivery", "address", "location", "dhaka", "bangladesh",
+    "bangla", "english", "happy", "birthday", "help", "support", "problem", "issue",
+    "done", "ready", "busy", "free", "soon", "really", "actually", "probably", "always",
+    "confirm", "schedule", "available", "details", "share", "emoji", "theme", "custom",
+)
+
+
+def predict_english_banglish(prefix: str, limit: int = 5) -> List[str]:
+    """Returns offline frequency-ordered English/Banglish word completions matching prefix."""
+    clean = (prefix or "").strip()
+    if len(clean) < 2 or not clean.isalpha():
+        return []
+    lower = clean.lower()
+    cap_first = clean[0].isupper() and (len(clean) == 1 or clean[1:].islower())
+    all_caps = len(clean) >= 2 and clean.isupper()
+
+    def apply_case(w: str) -> str:
+        if all_caps:
+            return w.upper()
+        if cap_first:
+            return w[0].upper() + w[1:]
+        return w
+
+    hits = [apply_case(w) for w in ENGLISH_BANGLISH_LEXICON if w.startswith(lower)]
+    return hits[:limit]
+
+
+def augment_candidates(raw_buffer: str, candidates: List[str], limit: int = 9, layout: int = 0) -> List[str]:
+    """Appends inline math answers and offline English/Banglish candidates without altering primary phonetic order."""
+    out = list(candidates or [])
+    seen = set(out)
+    buf = (raw_buffer or "").strip()
+    if buf.startswith("="):
+        ans = evaluate_inline_math(buf)
+        if ans and ans not in seen:
+            out.insert(0, ans)
+            seen.add(ans)
+    if layout == 0 and len(buf) >= 2 and buf.isascii() and buf.isalpha():
+        for eng in predict_english_banglish(buf, limit=2):
+            if eng not in seen and len(out) < limit:
+                out.append(eng)
+                seen.add(eng)
+    return out[:limit]
 
 
 if __name__ == "__main__":

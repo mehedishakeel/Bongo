@@ -4,22 +4,174 @@
     <string name="ime_name">Bongo Keyboard</string>
     <string name="subtype_bengali">Bongo</string>
     <string name="subtype_english">English</string>
-    <string name="settings_title">Bongo Settings</string>
 
-    <!-- Settings tabs -->
-    <string name="tab_getting_started">Getting Started</string>
-    <string name="tab_layout">Bongo Layout</string>
-    <string name="tab_settings">Settings</string>
-    <string name="tab_fonts">Fonts &amp; Themes</string>
+    <!-- Floating Keyboard -->
+    <string name="floating_drag_label">⠿  Floating · Drag</string>
+    <string name="floating_dock_btn">⤢ Dock</string>
 
-    <!-- Typing modes matching desktop -->
-    <string name="mode_phonetic_first">Phonetic first</string>
-    <string name="mode_smart">Smart suggestions</string>
-    <string name="mode_phonetic_only">Phonetic only</string>
-    <string name="show_emoji">Show emoji in suggestions</string>
+    <!-- Settings Header & Hero Card -->
+    <string name="settings_subtitle_fmt">Bengali Phonetic Keyboard • v%1$s</string>
+    <string name="hero_ready_title">Bongo is Active &amp; Ready</string>
+    <string name="hero_test_hint">Tap here to test typing with Bongo…</string>
+    <string name="hero_enable_title">Activate Bongo Keyboard</string>
+    <string name="hero_enable_desc">Enable Bongo in Android input settings to start typing.\n\n🔒 Note: Android shows a standard system warning for every third-party keyboard. Bongo has no Internet permission, runs 100% offline, and never collects or sends typed text.</string>
+    <string name="hero_enable_btn">Enable in Android Settings</string>
+    <string name="hero_select_title">Set as Default Keyboard</string>
+    <string name="hero_select_desc">Bongo is enabled. Switch your active input method to Bongo.</string>
+    <string name="hero_select_btn">Choose Bongo Keyboard</string>
 
-    <string name="enable_bongo">Enable Bongo in System Settings</string>
-    <string name="select_bongo">Select Bongo as Default Keyboard</string>
-    <string name="haptic_feedback">Haptic feedback on keypress</string>
-    <string name="sound_feedback">Sound on keypress</string>
+    <!-- Appearance Section -->
+    <string name="section_appearance">APPEARANCE</string>
+    <string name="setting_theme_title">Theme</string>
+    <string name="setting_theme_sub">Visual appearance of keyboard</string>
+    <string name="theme_auto">System Auto</string>
+    <string name="theme_dynamic">Material You</string>
+    <string name="theme_midnight">Midnight</string>
+    <string name="theme_oled">OLED Black</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_emerald">Emerald</string>
+    <string name="theme_crimson">Crimson</string>
+    <string name="theme_nord">Nord</string>
+    <string name="setting_key_borders_title">Key Borders</string>
+    <string name="setting_key_borders_sub">Draw distinct borders around each keyboard key</string>
+    <string name="setting_one_handed_title">One-Handed Mode</string>
+    <string name="setting_one_handed_sub">Align keyboard for one-handed thumb typing</string>
+    <string name="one_handed_none">Full Width</string>
+    <string name="one_handed_left">Left Hand</string>
+    <string name="one_handed_right">Right Hand</string>
+    <string name="setting_height_title">Keyboard Height</string>
+    <string name="setting_height_sub">Vertical size on screen</string>
+    <string name="height_compact">Compact</string>
+    <string name="height_standard">Standard</string>
+    <string name="height_tall">Tall</string>
+    <string name="setting_number_row_title">Permanent Number Row</string>
+    <string name="setting_number_row_sub">Show digits (1-0 / ১-০) directly above letters</string>
+    <string name="setting_split_title">Split Thumb Keyboard</string>
+    <string name="setting_split_sub">Split keys around a center gap in landscape &amp; tablet mode</string>
+    <string name="setting_floating_title">Floating Keyboard</string>
+    <string name="setting_floating_sub">Undock and drag a compact floating keyboard anywhere on screen</string>
+
+    <!-- Layout Section -->
+    <string name="section_layout">KEYBOARD LAYOUT</string>
+    <string name="setting_default_layout_title">Default Layout</string>
+    <string name="setting_default_layout_sub">Choose your preferred Bengali typing method</string>
+    <string name="layout_avro_name">Avro Phonetic</string>
+    <string name="layout_avro_desc">Standard phonetic typing (e.g. ami ➔ আমি)</string>
+    <string name="layout_national_name">National / Bijoy</string>
+    <string name="layout_national_desc">Traditional fixed Bijoy &amp; National layout</string>
+    <string name="layout_borno_name">Borno</string>
+    <string name="layout_borno_desc">Alternative phonetic scheme</string>
+    <string name="layout_probhat_name">Probhat</string>
+    <string name="layout_probhat_desc">Classic fixed Probhat layout (e.g. k+i ➔ কি)</string>
+    <string name="pill_active">Active ✓</string>
+    <string name="pill_select">Select</string>
+    <string name="setting_probhat_cycle_title">Include Probhat in Spacebar Cycle</string>
+    <string name="setting_probhat_cycle_sub">Swipe spacebar through Probhat alongside Bongo, National, Borno &amp; English</string>
+
+    <!-- Typing & Gestures Section -->
+    <string name="section_gestures">TYPING &amp; GESTURES</string>
+    <string name="setting_popup_title">Key Popup Preview</string>
+    <string name="setting_popup_sub">Magnify key bubble above finger on touch</string>
+    <string name="setting_scrubbing_title">Spacebar Trackpad Scrubbing</string>
+    <string name="setting_scrubbing_sub">Drag spacebar to move cursor (disables spacebar swipe-to-switch)</string>
+    <string name="setting_swipe_delete_title">Swipe Backspace to Delete</string>
+    <string name="setting_swipe_delete_sub">Slide left from backspace to delete entire words</string>
+    <string name="setting_double_space_title">Double-tap Space for Dari</string>
+    <string name="setting_double_space_sub">Quickly double-tap space to insert । (or . in English)</string>
+    <string name="setting_long_press_title">Long-Press Letter Hints</string>
+    <string name="setting_long_press_sub">Hold down letters for symbols and digits</string>
+    <string name="setting_quick_punct_title">Quick Punctuation Menu</string>
+    <string name="setting_quick_punct_sub">Long-press \'.\' or \'।\' for ?, !, ;, :, and quotes</string>
+    <string name="setting_auto_space_title">Auto-Space After Punctuation</string>
+    <string name="setting_auto_space_sub">Automatically insert space after comma, period, \'?\', \'!\'</string>
+    <string name="setting_lp_delay_title">Long-Press Delay</string>
+    <string name="setting_lp_delay_sub">Hold time before alternate popup</string>
+    <string name="delay_fast">Fast</string>
+    <string name="delay_normal">Normal</string>
+    <string name="delay_slow">Slow</string>
+    <string name="setting_auto_cap_title">Auto-Capitalization (English)</string>
+    <string name="setting_auto_cap_sub">Automatically shift at sentence start and after \'.\', \'!\', \'?\'</string>
+    <string name="setting_bn_digits_title">Bengali Numerals (১, ২, ৩)</string>
+    <string name="setting_bn_digits_sub">Use Bengali digits instead of English numerals</string>
+    <string name="setting_cand_count_title">Suggestion Count</string>
+    <string name="setting_cand_count_sub">Max candidates shown in top strip</string>
+
+    <!-- Feedback Section -->
+    <string name="section_feedback">FEEDBACK</string>
+    <string name="setting_haptic_title">Haptic Vibration</string>
+    <string name="setting_haptic_sub">Tactile click vibration on keypress</string>
+    <string name="setting_vibration_intensity">Vibration Intensity</string>
+    <string name="intensity_subtle">Subtle</string>
+    <string name="intensity_normal">Normal</string>
+    <string name="intensity_strong">Strong</string>
+    <string name="setting_sound_title">Sound Effects</string>
+    <string name="setting_sound_sub">Audio mechanical keyclick on tap</string>
+
+    <!-- Shortcuts Section -->
+    <string name="section_shortcuts">⚡ SHORTCUTS &amp; TEXT EXPANSION</string>
+    <string name="setting_shortcuts_title">Custom Text Shortcuts</string>
+    <string name="setting_shortcuts_sub">Type shortcut abbreviations to expand into full Bengali phrases</string>
+    <string name="shortcuts_empty">No custom shortcuts yet. Add one below or load starter presets!</string>
+    <string name="shortcut_key_hint">Shortcut (e.g. fb)</string>
+    <string name="shortcut_val_hint">Phrase (e.g. ফেসবুক)</string>
+    <string name="btn_add">Add</string>
+    <string name="btn_load_presets">Load Starter Presets</string>
+    <string name="btn_copy_json">Copy JSON</string>
+    <string name="btn_reset_learned">Reset Learned Words</string>
+    <string name="toast_shortcuts_copied">Shortcuts JSON copied to clipboard!</string>
+    <string name="toast_learned_reset">Learned vocabulary memory reset!</string>
+    <string name="btn_import_json">Import JSON File</string>
+    <string name="btn_export_json">Save JSON File</string>
+    <string name="toast_imported_fmt">Imported %1$d shortcuts!</string>
+    <string name="toast_import_failed">Failed to import shortcuts JSON</string>
+    <string name="toast_exported">Exported shortcuts JSON!</string>
+    <string name="toast_export_failed">Failed to export shortcuts JSON</string>
+
+    <!-- Linguistic Tools -->
+    <string name="section_tools">LINGUISTIC TOOLS</string>
+    <string name="setting_num_conv_title">Number to Bengali Words Converter</string>
+    <string name="setting_num_conv_sub">Convert digits (1250 / ১২৫০) into full spoken Bengali text</string>
+    <string name="num_conv_hint">Enter number (e.g. 1250 or ১২৫০)</string>
+    <string name="num_conv_default">এক হাজার দুইশত পঞ্চাশ</string>
+    <string name="num_conv_empty">Enter a number above…</string>
+    <string name="btn_copy">📋 Copy</string>
+    <string name="toast_copied_fmt">Copied: %1$s</string>
+    <string name="setting_currency_title">Taka Currency Format</string>
+    <string name="setting_currency_sub">Append \'টাকা মাত্র\' to the spoken result</string>
+
+    <!-- Privacy & Stats -->
+    <string name="section_privacy">PRIVACY &amp; TYPING STATS</string>
+    <string name="privacy_disclosure">100% offline processing. Device cloud backup is disabled, password fields and Incognito mode are never learned, and sensitive clipboard entries auto-expire.</string>
+    <string name="stats_summary_fmt">Words Typed: %1$d  •  Bangla: %2$d  •  English: %3$d</string>
+    <string name="btn_reset_stats">Reset Stats &amp; Learned Predictions</string>
+    <string name="toast_stats_cleared">On-device stats and learned predictions cleared</string>
+
+    <!-- Toolbar Customization -->
+    <string name="section_toolbar">TOOLBAR CUSTOMIZATION</string>
+    <string name="setting_toolbar_title">Shortcut Strip Order &amp; Visibility</string>
+    <string name="setting_toolbar_sub">Show, hide, or reorder tools in the top strip</string>
+    <string name="toolbar_shown">Shown</string>
+    <string name="toolbar_hidden">Hidden</string>
+    <string name="tb_emoji">😊 Emoji</string>
+    <string name="tb_theme">🎨 Theme Cycle</string>
+    <string name="tb_clipboard">📋 Clipboard</string>
+    <string name="tb_editor">✥ Text Editor Pad</string>
+    <string name="tb_onehanded">✋ One-Handed</string>
+    <string name="tb_settings">⚙️ Settings</string>
+    <string name="tb_more">••• Options Panel</string>
+    <string name="tb_voice">🎙️ Voice Typing</string>
+    <string name="tb_esc">Esc Key</string>
+    <string name="tb_tab">Tab Key</string>
+    <string name="tb_ctrl">Ctrl Key</string>
+    <string name="tb_select_all">Select All</string>
+    <string name="tb_copy">Copy</string>
+    <string name="tb_paste">Paste</string>
+    <string name="tb_cursor_left">◀ Cursor Left</string>
+    <string name="tb_cursor_right">▶ Cursor Right</string>
+
+    <!-- Core Engine & Footer -->
+    <string name="section_engine">CORE ENGINE</string>
+    <string name="engine_native_status">Rust Native Core (Optimized 64-bit JNI)</string>
+    <string name="engine_kotlin_status">Pure-Kotlin Engine (Resilient Fallback)</string>
+    <string name="settings_footer">Bongo Bengali Keyboard • Free &amp; Open Source\nPair programmed with care for Bengal</string>
 </resources>
